@@ -516,10 +516,18 @@ export interface GPUResourcePool {
   destroy(): void
 }
 
+export interface GPUFramePoolEndOptions {
+  /**
+   * 是否等待 GPU 完成后再 release，默认 true。
+   * false 时异步 release 并立即返回，适合不立刻复用资源的流水线。
+   */
+  wait?: boolean
+}
+
 export interface GPUFramePool extends Omit<GPUResourcePool, '_gpuType'> {
   readonly _gpuType: 'frame-pool'
   /** 等 GPU 完成后回收本帧所有 lease。 */
-  endFrame(): Promise<void>
+  endFrame(options?: GPUFramePoolEndOptions): Promise<void>
 }
 
 export interface GPUCommand {

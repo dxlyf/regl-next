@@ -30,16 +30,36 @@ function bindingSpecs(bindings: GPUCommandBinding[]): GPUBindingSpec[] {
   }))
 }
 
-export function createCompute(
+/** 计算 pipeline cache key；只包含 pipeline 结构，不包含具体资源。 */
+export function computePipelineKey(options: GPUComputeOptions): string {
+  const specs = bindingSpecs(options.bindings || [])
+    .map((spec) => ({
+      group: spec.group || 0,
+      binding: spec.binding,
+      kind: spec.kind,
+      visibility: Array.isArray(spec.visibility)
+        ? [...spec.visibility].sort().join(',')
+        : spec.visibility ?? 'compute',
+      viewDimension: spec.viewDimension || '',
+      textureSampleType: spec.textureSampleType || '',
+      samplerType: spec.samplerType || '',
+      storageTextureFormat: spec.storageTextureFormat || '',
+      dynamicOffset: !!spec.dynamicOffset,
+      minBindingSize: spec.minBindingSize || 0
+    }))
+    .sort((a, b) => a.group - b.group || a.binding - b.binding)
+  return JSON.stringify([
+    options.code,
+    options.entryPoint || 'main',
+    specs
+  ])
+}
+
+function createComputePipeline(
   device: GPUDevice,
-  options: GPUComputeOptions
-): GPUCompute {
-  check(
-    typeof options.code === 'string' && options.code.length > 0,
-    'compute requires WGSL code'
-  )
-  const bindings = options.bindings || []
-  const specs = bindingSpecs(bindings)
+  options: GPUComputeOptions,
+  specs: GPUBindingSpec[]
+): GPUComputePipelineResource {
   const module = device.createShaderModule({
     code: options.code,
     label: options.label
@@ -63,7 +83,7 @@ export function createCompute(
   const layout = device.createPipelineLayout({
     bindGroupLayouts
   })
-  const pipeline: GPUComputePipelineResource = {
+  return {
     _gpuType: 'compute-pipeline',
     pipeline: device.createComputePipeline({
       layout,
@@ -78,6 +98,26 @@ export function createCompute(
     layout,
     bindings: specs
   }
+}
+
+export function createCompute(
+  device: GPUDevice,
+  options: GPUComputeOptions,
+  pipelineCache?: Map<string, GPUComputePipelineResource>
+): GPUCompute {
+  check(
+    typeof options.code === 'string' && options.code.length > 0,
+    'compute requires WGSL code'
+  )
+  const bindings = options.bindings || []
+  const specs = bindingSpecs(bindings)
+  const key = computePipelineKey(options)
+  let pipeline = pipelineCache?.get(key)
+  if (!pipeline) {
+    pipeline = createComputePipeline(device, options, specs)
+    pipelineCache?.set(key, pipeline)
+  }
+  const bindGroupLayouts = pipeline.bindGroupLayouts
 
   const bindGroups: GPUBindGroup[] = []
   const groups = new Map<number, GPUCommandBinding[]>()

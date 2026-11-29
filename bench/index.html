@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>regl-next benchmark</title>
+    <style>
+      body { margin: 0; background: #111; }
+      canvas { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" width="512" height="512"></canvas>
+    <script src="../dist/regl-next.iife.js"></script>
+    <script>
+      ;(() => {
+        const canvas = document.getElementById('canvas')
+        const regl = createREGL({
+          canvas,
+          attributes: {
+            antialias: false,
+            alpha: false,
+            depth: false
+          }
+        })
+
+        const vert = `
+          attribute vec2 position;
+          void main () {
+            gl_Position = vec4(position, 0.0, 1.0);
+          }
+        `
+        const frag = `
+          precision mediump float;
+          uniform vec4 color;
+          void main () {
+            gl_FragColor = color;
+          }
+        `
+
+        const draw = regl({
+          vert,
+          frag,
+          attributes: {
+            position: [[-1, -1], [3, -1], [-1, 3]]
+          },
+          uniforms: {
+            color: [1, 0, 0, 1]
+          },
+          count: 3
+        })
+
+        const drawDynamic = regl({
+          vert,
+          frag,
+          attributes: {
+            position: [[-1, -1], [3, -1], [-1, 3]]
+          },
+          uniforms: {
+            color: regl.prop('color')
+          },
+          count: 3
+        })
+
+        const setup = regl({
+          uniforms: {
+            color: [0, 1, 0, 1]
+          }
+        })
+
+        const scopeConfig = {
+          uniforms: {
+            color: [0, 0, 1, 1]
+          }
+        }
+
+        const state = regl({
+          vert,
+          frag,
+          attributes: {
+            position: [[-1, -1], [3, -1], [-1, 3]]
+          },
+          uniforms: {
+            color: [1, 0, 1, 1]
+          },
+          viewport: regl.prop('viewport'),
+          count: 3
+        })
+
+        const viewport = { x: 0, y: 0, width: 512, height: 512 }
+        const ITERATIONS = 1000
+        const REPEATS = 5
+
+        function scenario (name, fn) {
+          return { name, fn }
+        }
+
+        const scenarios = [
+          scenario('draw', () => {
+            for (let i = 0; i < ITERATIONS; ++i) draw()
+          }),
+          scenario('draw-dynamic', () => {
+            for (let i = 0; i < ITERATIONS; ++i) {
+              drawDynamic({ color: [i & 255, 0, 0, 1] })
+            }
+          }),
+          scenario('draw-batch', () => {
+            regl.batch(() => {
+              for (let i = 0; i < ITERATIONS; ++i) draw()
+            })
+          }),
+          scenario('draw-state-viewport', () => {
+            for (let i = 0; i < ITERATIONS; ++i) {
+              state({ viewport })
+            }
+          }),
+          scenario('scope-precompiled', () => {
+            for (let i = 0; i < ITERATIONS; ++i) {
+              setup(() => draw())
+            }
+          }),
+          scenario('scope-config-cached', () => {
+            for (let i = 0; i < ITERATIONS; ++i) {
+              regl.scope(scopeConfig, () => draw())
+            }
+          }),
+          scenario('scope-config-literal', () => {
+            for (let i = 0; i < ITERATIONS; ++i) {
+              regl.scope({ uniforms: { color: [0, 0, 1, 1] } }, () => draw())
+            }
+          })
+        ]
+
+        function median (values) {
+          const sorted = values.slice().sort((a, b) => a - b)
+          return sorted[sorted.length >> 1]
+        }
+
+        function measure (fn) {
+          const gl = regl._gl
+          fn()
+          gl.finish()
+          const samples = []
+          for (let i = 0; i < REPEATS; ++i) {
+            regl.clear({ color: [0, 0, 0, 1] })
+            const start = performance.now()
+            fn()
+            gl.finish()
+            samples.push(performance.now() - start)
+          }
+          return median(samples)
+        }
+
+        window.runBench = () => {
+          const results = []
+          for (const entry of scenarios) {
+            // warmup，避免把 JIT / 首次编译算进结果
+            for (let i = 0; i < 3; ++i) {
+              entry.fn()
+              regl._gl.finish()
+            }
+            const ms = measure(entry.fn)
+            results.push({
+              name: entry.name,
+              iterations: ITERATIONS,
+              ms,
+              perOpUs: (ms * 1000) / ITERATIONS,
+              opsPerSecond: ITERATIONS / (ms / 1000)
+            })
+          }
+          return results
+        }
+
+        window.__benchReady = true
+      })()
+    </script>
+  </body>
+</html>

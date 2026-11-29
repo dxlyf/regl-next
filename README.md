@@ -279,6 +279,20 @@ regl.scope(
     drawTriangle()
   }
 )
+
+// 性能建议：重复使用的 scope 先编译一次
+const setup = regl({
+  uniforms: { color: [0, 0, 1, 1] }
+})
+setup(() => {
+  drawTriangle()
+})
+
+// 也可以复用同一个 config 对象，regl.scope 会按对象 identity 缓存编译结果
+const scopeConfig = { uniforms: { color: [0, 0, 1, 1] } }
+regl.scope(scopeConfig, () => {
+  drawTriangle()
+})
 ```
 
 ### 资源
@@ -870,6 +884,9 @@ const temporary = framePool.buffer({
 // 本帧使用 ...
 
 await framePool.endFrame() // 等 GPU 完成后回收
+
+// 或：立即返回，GPU 完成后异步 release；旧资源在 release 前不会被复用
+await framePool.endFrame({ wait: false })
 ```
 
 ### Uniform buffer 子区间绑定
@@ -1006,7 +1023,7 @@ scope.end()
 
 - GLSL → WGSL 转译；
 - 自动 shader 反射 / 自动 bind group 布局；
-- 自动 GC / 隐式跨帧资源回收（frame pool 需要显式 `await endFrame()`）；
+- 自动 GC / 隐式跨帧资源回收（frame pool 需要显式 `await endFrame()`；也可用 `endFrame({ wait: false })` 异步释放）；
 - 完整的 regl 全局状态 scoping（WebGPU 无全局状态）。
 
 因此这是 **WebGPU-first PoC**，不是“把 regl 换成 WebGPU”。
@@ -1281,6 +1298,32 @@ src/
 
 ---
 
+## 性能基准
+
+```bash
+npm run bench
+```
+
+`bench/index.html` 覆盖：
+
+- 普通 draw
+- 动态 uniform draw
+- `regl.batch`
+- dynamic viewport 状态
+- precompiled scope
+- 相同 config 对象缓存后的 `regl.scope`
+- 每次新建字面量 config 的 `regl.scope`
+
+默认使用本机 Chrome + SwiftShader，数字只适合比较相对开销；真实 GPU 上应在关闭 SwiftShader 的 Chrome 中运行。基准结果会同时以表格和 JSON 输出。
+
+基准也用于验证最近的优化：
+
+- `regl.scope` 使用已编译命令或缓存 config 时不再每帧 `compileCommand`；
+- `ScopeState` 使用分层 Map，`snapshot/restore` 不再复制三张表；
+- WebGPU pipeline / compute pipeline 使用有界缓存。
+
+---
+
 ## 测试
 
 `test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 109 个真实 WebGL1/WebGL2 场景，包括：
@@ -1302,7 +1345,7 @@ src/
 - 上下文丢失与恢复（含纹理、FBO）
 - 初始化、统计、销毁、profile
 
-WebGPU PoC 测试（27 个场景）：
+WebGPU PoC 测试（28 个场景）：
 
 ```bash
 npm run test:webgpu
@@ -1325,6 +1368,7 @@ npm run test:webgpu
 - uniform buffer subrange binding
 - compute storage buffer
 - pipeline cache
+- compute pipeline cache
 - buffer pool refCount / reuse
 - texture pool reuse / upload
 - scope / batch

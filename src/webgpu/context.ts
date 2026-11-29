@@ -8,7 +8,7 @@ import { createFramePool } from './framepool'
 import { createResourcePool } from './pool'
 import { createScope } from './scope'
 import { createQuerySet, resolveQuerySet } from './query'
-import { createBindGroupResource, createPipelineResource } from './pipeline'
+import { createBindGroupResource, createPipelineResource, pipelineCacheKey } from './pipeline'
 import { readBuffer, readTexture } from './readback'
 import { renderPass } from './render'
 import { createSamplerResource } from './sampler'
@@ -91,11 +91,35 @@ export async function createWEBGPU(
   ): void => renderPass(device, context, renderOptions, callback)
 
   const pipelineCache = new Map<string, GPUPipelineResource>()
+  const PIPELINE_CACHE_LIMIT = 128
+  const getPipeline = (pipelineOptions: GPUPipelineOptions): GPUPipelineResource => {
+    const key = pipelineCacheKey(pipelineOptions)
+    let pipeline = pipelineCache.get(key)
+    if (pipeline) return pipeline
+    pipeline = createPipelineResource(device, pipelineOptions)
+    if (pipelineCache.size >= PIPELINE_CACHE_LIMIT) {
+      const oldest = pipelineCache.keys().next().value
+      if (oldest !== undefined) pipelineCache.delete(oldest)
+    }
+    pipelineCache.set(key, pipeline)
+    return pipeline
+  }
+  const computeCache = new Map<string, import('./types').GPUComputePipelineResource>()
+  const COMPUTE_CACHE_LIMIT = 64
+  const getCompute = (computeOptions: GPUComputeOptions): GPUCompute => {
+    const compute = createCompute(device, computeOptions, computeCache)
+    while (computeCache.size > COMPUTE_CACHE_LIMIT) {
+      const oldest = computeCache.keys().next().value
+      if (oldest === undefined) break
+      computeCache.delete(oldest)
+    }
+    return compute
+  }
   const pools = new Set<GPUResourcePool>()
   const framePools = new Set<GPUFramePool>()
 
   const api = ((commandOptions: GPUCommandOptions) =>
-    createCommand(device, commandOptions, render, format)) as WEBGPU
+    createCommand(device, commandOptions, render, format, getPipeline)) as WEBGPU
 
   Object.assign(api, {
     _gpuType: 'context',
@@ -106,10 +130,10 @@ export async function createWEBGPU(
     format,
     limits: device.limits,
     command(commandOptions: GPUCommandOptions) {
-      return createCommand(device, commandOptions, render, format)
+      return createCommand(device, commandOptions, render, format, getPipeline)
     },
     compute(computeOptions: GPUComputeOptions): GPUCompute {
-      return createCompute(device, computeOptions)
+      return getCompute(computeOptions)
     },
     scope(
       scopeOptions: GPURenderOptions = {},
@@ -188,16 +212,11 @@ export async function createWEBGPU(
       return createSamplerResource(device, samplerOptions)
     },
     pipeline(pipelineOptions: GPUPipelineOptions): GPUPipelineResource {
-      const key = JSON.stringify(pipelineOptions)
-      let pipeline = pipelineCache.get(key)
-      if (!pipeline) {
-        pipeline = createPipelineResource(device, pipelineOptions)
-        pipelineCache.set(key, pipeline)
-      }
-      return pipeline
+      return getPipeline(pipelineOptions)
     },
     clearPipelineCache(): void {
       pipelineCache.clear()
+      computeCache.clear()
     },
     bindGroup(
       pipeline: GPUPipelineResource,
@@ -221,6 +240,7 @@ export async function createWEBGPU(
     },
     destroy(): void {
       pipelineCache.clear()
+      computeCache.clear()
       for (const pool of pools) pool.destroy()
       pools.clear()
       for (const framePool of framePools) framePool.destroy()

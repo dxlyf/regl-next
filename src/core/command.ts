@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 绘制命令编译器与执行器。
  *
  * 设计目标：
@@ -135,11 +135,35 @@ export interface CommandRuntime {
   bindFramebuffer(fb: FramebufferInternal | null): void
 }
 
+/**
+ * 分层 scope map：子层只记录本次 scope 的改动，读取时回退到父层。
+ *
+ * 之前的 snapshot() 每次都会 new Map 复制三张表；嵌套 scope 或每帧调用时
+ * 会产生大量短命对象。这里改为 O(1) 的父子链，snapshot/restore 只切换引用。
+ */
+class ScopeMap<K, V> extends Map<K, V> {
+  private readonly parent: Map<K, V> | null
+
+  constructor(parent: Map<K, V> | null = null) {
+    super()
+    this.parent = parent
+  }
+
+  override get(key: K): V | undefined {
+    if (super.has(key)) return super.get(key)
+    return this.parent ? this.parent.get(key) : undefined
+  }
+
+  override has(key: K): boolean {
+    return super.has(key) || !!this.parent?.has(key)
+  }
+}
+
   /** scope 命令共享的状态。 */
   export class ScopeState {
-  attributes = new Map<string, AttributeRecord>()
-  uniforms = new Map<string, unknown>()
-  uniformBlocks = new Map<string, unknown>()
+  attributes: Map<string, AttributeRecord> = new ScopeMap()
+  uniforms: Map<string, unknown> = new ScopeMap()
+  uniformBlocks: Map<string, unknown> = new ScopeMap()
   shader: { vert?: string; frag?: string } = {}
   draw: {
     elements?: ElementBuffer | unknown
@@ -152,15 +176,22 @@ export interface CommandRuntime {
   framebuffer: FramebufferInternal | null | undefined = undefined
 
   snapshot(): ScopeSnapshot {
-    return {
-      attributes: new Map(this.attributes),
-      uniforms: new Map(this.uniforms),
-      uniformBlocks: new Map(this.uniformBlocks),
-      shader: { ...this.shader },
-      draw: { ...this.draw },
+    const token: ScopeSnapshot = {
+      attributes: this.attributes,
+      uniforms: this.uniforms,
+      uniformBlocks: this.uniformBlocks,
+      shader: this.shader,
+      draw: this.draw,
       vao: this.vao,
       framebuffer: this.framebuffer
     }
+    // 新的一层只记录本层写入；读取时通过 ScopeMap 回退到父层。
+    this.attributes = new ScopeMap(this.attributes)
+    this.uniforms = new ScopeMap(this.uniforms)
+    this.uniformBlocks = new ScopeMap(this.uniformBlocks)
+    this.shader = { ...this.shader }
+    this.draw = { ...this.draw }
+    return token
   }
 
   restore(snapshot: ScopeSnapshot): void {

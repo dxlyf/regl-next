@@ -29,6 +29,7 @@ import type {
   GPUCommandOptions,
   GPUCommandProps,
   GPUPass,
+  GPUPipelineOptions,
   GPUPipelineResource,
   GPUVertexAttributeSpec,
   GPURenderOptions
@@ -189,7 +190,8 @@ export function createCommand(
     options: GPURenderOptions,
     callback: (pass: GPUPass) => void
   ) => void,
-  defaultFormat: GPUTextureFormat = 'rgba8unorm'
+  defaultFormat: GPUTextureFormat = 'rgba8unorm',
+  getPipeline?: (options: GPUPipelineOptions) => GPUPipelineResource
 ): GPUCommand {
   const code =
     options.code ||
@@ -202,8 +204,8 @@ export function createCommand(
     pipeline = options.pipeline
   } else {
     check(!!code, 'command requires WGSL code or an existing pipeline')
-    pipeline = createPipelineResource(device, {
-      code,
+    const pipelineOptions: GPUPipelineOptions = {
+      code: code!,
       vertexEntry: options.vertexEntry,
       fragmentEntry: options.fragmentEntry,
       attributes: attributes.specs,
@@ -214,7 +216,10 @@ export function createCommand(
       primitive: options.primitive,
       multisample: options.multisample,
       label: options.label
-    })
+    }
+    pipeline = getPipeline
+      ? getPipeline(pipelineOptions)
+      : createPipelineResource(device, pipelineOptions)
   }
 
   const bindGroups: GPUBindGroupResource[] = []

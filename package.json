@@ -49,6 +49,7 @@
     "test:examples": "node test/examples/run.mjs",
     "test:webgpu": "node test/webgpu/run.mjs",
     "test:types": "tsc -p test/types/tsconfig.json",
+    "bench": "npm run build:js && node bench/run.mjs",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "keywords": [

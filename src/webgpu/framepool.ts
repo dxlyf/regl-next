@@ -51,12 +51,24 @@ export function createFramePool(
       leases.push(leased)
       return leased
     },
-    async endFrame(): Promise<void> {
+    async endFrame(
+      endOptions: import('./types').GPUFramePoolEndOptions = {}
+    ): Promise<void> {
       if (ending) return ending
+      const frameLeases = leases.splice(0)
+      const release = (): void => {
+        if (destroyed) return
+        for (const leased of frameLeases) leased.release()
+      }
+      // 非阻塞模式：让 GPU 完成信号异步触发 release，CPU 不在这里等待。
+      // 旧 lease 在 release 前仍然被资源池视为占用，因此不会提前复用。
+      if (endOptions.wait === false) {
+        void device.queue.onSubmittedWorkDone().then(release, () => {})
+        return
+      }
       ending = (async () => {
         await device.queue.onSubmittedWorkDone()
-        for (const leased of leases) leased.release()
-        leases.length = 0
+        release()
         ending = null
       })()
       return ending

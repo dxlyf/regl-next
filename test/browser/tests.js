@@ -1881,6 +1881,29 @@
       }
     )
     assertPixel(pixelAt(ctx.regl, 8, 8), 0, [0, 255, 0, 255], 1, 'scope uniform')
+
+    // 已编译命令作为 scope：不应再次 compileCommand。
+    var setup = ctx.regl({
+      uniforms: { color: [0, 0, 1, 1] }
+    })
+    ctx.regl.scope(setup, function () {
+      child()
+    })
+    assertPixel(pixelAt(ctx.regl, 8, 8), 0, [0, 0, 255, 255], 1, 'precompiled scope')
+
+    // 嵌套 scope：内层只覆盖 viewport，color 应从父层回退。
+    ctx.regl.scope(
+      { uniforms: { color: [0, 1, 0, 1] } },
+      function () {
+        ctx.regl.scope(
+          { viewport: { x: 0, y: 0, width: 16, height: 16 } },
+          function () {
+            child()
+          }
+        )
+      }
+    )
+    assertPixel(pixelAt(ctx.regl, 8, 8), 0, [0, 255, 0, 255], 1, 'nested scope')
     finish(ctx)
   })
 

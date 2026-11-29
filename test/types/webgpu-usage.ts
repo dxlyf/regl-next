@@ -207,6 +207,7 @@ async function typeUsage (): Promise<void> {
   const frameLease = framePool.buffer({ size: 64, usage: ['vertex'] })
   void frameLease
   await framePool.endFrame()
+  await framePool.endFrame({ wait: false })
   framePool.destroy()
   const frame = gpu.frame((info) => {
     void info.time

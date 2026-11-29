@@ -1200,6 +1200,12 @@ export interface Regl {
     body: CommandBodyFn<DefaultContext, Record<string, unknown>>
   ): void
 
+  /** 复用已经编译好的命令作为 scope，避免每帧重新编译。 */
+  scope(
+    command: DrawCommand<DefaultContext, Record<string, unknown>>,
+    body: CommandBodyFn<DefaultContext, Record<string, unknown>>
+  ): void
+
   buffer(options?: BufferDataOptions | BufferData | number | null): Buffer
   elements(options?: ElementsOptions | ElementsData | number | null): Elements
   texture(

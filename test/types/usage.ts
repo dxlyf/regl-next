@@ -44,6 +44,10 @@ regl.batch(() => {
 regl.scope({}, () => {
   regl.draw()
 })
+const setup = regl({})
+regl.scope(setup, () => {
+  regl.draw()
+})
 
 const buffer: Buffer = regl.buffer({
   data: new Float32Array([0, 0, 1, 0, 0, 1]),

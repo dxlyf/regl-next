@@ -48,6 +48,7 @@ import type {
   GetBufferSubDataOptions,
   Buffer,
   DrawConfig,
+  DrawCommand,
   FramebufferCube,
   DefaultContext
 } from '../types'
@@ -192,6 +193,7 @@ export function createREGL(args?: InitializationArgs): Regl {
 
   const scope = new ScopeState()
   let batchCounter = 0
+  const scopeCache = new WeakMap<object, ReturnType<typeof compileCommand>>()
 
   let contextLost = gl.isContextLost()
   let destroyed = false
@@ -974,11 +976,20 @@ export function createREGL(args?: InitializationArgs): Regl {
         runtime.batchId = previous
       }
     },
-    scope: (config: DrawConfig, body: CommandBody) => {
-      const command = compileCommand(
-        runtime,
-        config as unknown as Record<string, unknown>
-      )
+    scope: (config: DrawConfig | DrawCommand, body: CommandBody) => {
+      if (typeof config === 'function') {
+        // 已编译命令：直接复用，不再解析一次配置。
+        ;(config as unknown as (body: CommandBody) => void)(body)
+        return
+      }
+      let command = scopeCache.get(config as object)
+      if (!command) {
+        command = compileCommand(
+          runtime,
+          config as unknown as Record<string, unknown>
+        )
+        scopeCache.set(config as object, command)
+      }
       command(body)
     },
     buffer: (options?: unknown) =>

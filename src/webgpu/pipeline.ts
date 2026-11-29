@@ -152,6 +152,71 @@ export function buildBindGroupLayout(
   return device.createBindGroupLayout({ entries })
 }
 
+function stableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableValue)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = stableValue((value as Record<string, unknown>)[key])
+    }
+    return out
+  }
+  return value
+}
+
+/**
+ * 生成 pipeline cache key。
+ *
+ * 直接 JSON.stringify 用户对象的问题：
+ * - 属性顺序不同会得到不同 key；
+ * - bindings / attributes 顺序不影响最终 pipeline 语义，却会造成重复创建；
+ * - 缓存 key 里不应包含 label 这类纯展示字段。
+ */
+export function pipelineCacheKey(options: GPUPipelineOptions): string {
+  const bindings = (options.bindings || [])
+    .map((binding) => ({
+      group: binding.group || 0,
+      binding: binding.binding,
+      kind: binding.kind,
+      visibility: binding.visibility || 'all',
+      textureSampleType: binding.textureSampleType || 'float',
+      viewDimension: binding.viewDimension || '2d',
+      samplerType: binding.samplerType || 'filtering',
+      storageTextureFormat: binding.storageTextureFormat || 'rgba8unorm',
+      minBindingSize: binding.minBindingSize || 0,
+      dynamicOffset: !!binding.dynamicOffset
+    }))
+    .sort((a, b) => a.group - b.group || a.binding - b.binding)
+  const attributes = (options.attributes || [])
+    .map((attribute) => ({
+      format: attribute.format,
+      buffer: attribute.buffer || 0,
+      offset: attribute.offset || 0,
+      stride: attribute.stride || 0,
+      shaderLocation: attribute.shaderLocation || 0,
+      stepMode: attribute.stepMode || 'vertex'
+    }))
+    .sort(
+      (a, b) =>
+        a.buffer - b.buffer ||
+        a.shaderLocation - b.shaderLocation ||
+        a.format.localeCompare(b.format)
+    )
+  return JSON.stringify(
+    stableValue({
+      code: options.code,
+      vertexEntry: options.vertexEntry || 'vs_main',
+      fragmentEntry: options.fragmentEntry || 'fs_main',
+      bindings,
+      attributes,
+      targets: options.targets || [{ format: options.format || 'rgba8unorm' }],
+      depth: options.depth === false ? false : options.depth || null,
+      primitive: options.primitive || { topology: 'triangle-list' },
+      multisample: options.multisample || { count: 1 }
+    })
+  )
+}
+
 export function createPipelineResource(
   device: GPUDevice,
   options: GPUPipelineOptions

@@ -979,6 +979,18 @@
     }
   })
 
+  test('WebGPU: compute pipeline cache', async function () {
+    var gpu = await window.createWEBGPU()
+    try {
+      var code = '@compute @workgroup_size(1) fn main() {}'
+      var first = gpu.compute({ code: code })
+      var second = gpu.compute({ code: code })
+      assert(first.pipeline === second.pipeline, 'compute pipeline should be cached')
+    } finally {
+      gpu.destroy()
+    }
+  })
+
   test('WebGPU: pipeline cache', async function () {
     var gpu = await window.createWEBGPU()
     try {
@@ -1000,6 +1012,26 @@
       gpu.clearPipelineCache()
       var c = gpu.pipeline(options)
       assert(c !== a, 'pipeline cache should clear')
+
+      var code = [
+        '@vertex fn vs_main(@location(0) p: vec2<f32>) -> @builtin(position) vec4<f32> {',
+        '  return vec4<f32>(p, 0.0, 1.0);',
+        '}',
+        '@fragment fn fs_main() -> @location(0) vec4<f32> {',
+        '  return vec4<f32>(1.0, 0.0, 0.0, 1.0);',
+        '}'
+      ].join('\n')
+      var first = gpu({
+        code: code,
+        attributes: { position: { data: new Float32Array([-1, -1, 3, -1, -1, 3]), size: 2 } },
+        count: 3
+      })
+      var second = gpu({
+        code: code,
+        attributes: { position: { data: new Float32Array([-1, -1, 3, -1, -1, 3]), size: 2 } },
+        count: 3
+      })
+      assert(first.pipeline === second.pipeline, 'command pipeline should be cached')
     } finally {
       gpu.destroy()
     }
@@ -1389,6 +1421,11 @@
       await frame.endFrame()
       var second = frame.buffer({ size: 64, usage: ['vertex'] })
       assert(second.resource === resource, 'frame resource should be reused')
+      await frame.endFrame()
+      var third = frame.buffer({ size: 64, usage: ['vertex'] })
+      await frame.endFrame({ wait: false })
+      var fourth = frame.buffer({ size: 64, usage: ['vertex'] })
+      assert(fourth, 'non-blocking frame end should allow acquisition')
       await frame.endFrame()
       frame.destroy()
     } finally {
