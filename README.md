@@ -1300,12 +1300,15 @@ src/
 
 ## 原始 regl 示例兼容性
 
-`regl-example/` 保留了 regl 上游的示例源码，并提供到 regl-next 的兼容构建：
+`regl-example/` 保留了 regl 上游的示例源码，并提供 regl / regl-next 双运行时构建：
 
 ```bash
 cd regl-example
 npm install
 npm run build
+npm run serve
+# http://127.0.0.1:8080/basic.html?impl=regl-next
+# http://127.0.0.1:8080/compare.html?example=basic
 npm test
 ```
 
@@ -1318,16 +1321,32 @@ npm run test:regl-examples
 当前结果：
 
 ```text
-48/48 regl examples passed
+96/96 regl examples passed
 ```
 
-兼容层做了这些处理：
+即 48 个示例 × 2 个实现（regl-next / regl）全部通过。
 
-- 把 `require('../regl')` 映射到 regl-next 的 `createREGL`；
-- 默认强制 WebGL1，匹配上游示例的年代和扩展假设；
-- 使用 esbuild 打包 CommonJS 示例和它们的 npm 依赖；
+### 运行时切换
+
+每个生成页面右上角都有：
+
+```text
+regl-next | regl | compare
+```
+
+- 点击 `regl-next` / `regl` 可在两个实现之间切换；
+- 点击 `compare` 打开左右分屏对比页；
+- 每个示例只加载共享的 `runtime/regl-next.js` 或 `runtime/regl.js`，**不会把渲染器打进每个示例 bundle**；
+- 例：`basic.html?impl=regl` / `basic.html?impl=regl-next`。
+
+兼容构建做了这些处理：
+
+- 把 `require('../regl')` 映射到运行时 shim；
+- 两个实现默认都走 WebGL1，保证对比条件一致；
+- 使用 esbuild 打包示例代码和示例依赖，renderer 作为 external runtime；
 - 为 Chromium 无法解码的 Ogg/Theora 示例视频提供 WebM 测试替身；
-- 通过本地 HTTP 服务加载 assets，避免 `file://` 的 CORS 限制。
+- 通过本地 HTTP 服务加载 assets，避免 `file://` 的 CORS 限制；
+- 提供一个 placeholder WebM，并通过 URL query 切换实现。
 
 ---
 

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const pages = (await readdir(__dirname))
-  .filter((name) => name.endsWith('.html'))
+  .filter((name) => name.endsWith('.html') && name !== 'compare.html')
   .sort()
 
 const MIME = {
@@ -89,34 +89,36 @@ const browser = await chromium.launch({
 const results = []
 for (const pageName of pages) {
   const name = pageName.slice(0, -5)
-  const page = await browser.newPage({
-    viewport: { width: 900, height: 600 }
-  })
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text())
-  })
-  let canvas = false
-  try {
-    await page.goto(`http://127.0.0.1:${port}/${pageName}`, {
-      waitUntil: 'load',
-      timeout: 30000
+  for (const impl of ['regl-next', 'regl']) {
+    const page = await browser.newPage({
+      viewport: { width: 900, height: 600 }
     })
-    await page.waitForTimeout(name === 'physics' || name === 'matrix_code' ? 5000 : 2500)
-    canvas = await page.evaluate(() => {
-      const element = document.querySelector('canvas')
-      return !!element && element.width > 0 && element.height > 0
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
     })
-  } catch (error) {
-    errors.push(error.message)
+    let canvas = false
+    try {
+      await page.goto(
+        `http://127.0.0.1:${port}/${pageName}?impl=${impl}`,
+        { waitUntil: 'load', timeout: 30000 }
+      )
+      await page.waitForTimeout(name === 'physics' || name === 'matrix_code' ? 5000 : 2500)
+      canvas = await page.evaluate(() => {
+        const element = document.querySelector('canvas')
+        return !!element && element.width > 0 && element.height > 0
+      })
+    } catch (error) {
+      errors.push(error.message)
+    }
+    await page.close()
+    const ok = canvas && errors.length === 0
+    results.push({ name, impl, ok, canvas, errors })
+    console.log(
+      `${ok ? 'PASS' : 'FAIL'}  ${name} [${impl}]${ok ? '' : `  canvas=${canvas} ${errors.slice(0, 2).join(' | ')}`}`
+    )
   }
-  await page.close()
-  const ok = canvas && errors.length === 0
-  results.push({ name, ok, canvas, errors })
-  console.log(
-    `${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  canvas=${canvas} ${errors.slice(0, 2).join(' | ')}`}`
-  )
 }
 
 await browser.close()

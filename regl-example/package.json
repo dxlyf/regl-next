@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "build": "node build.mjs",
+    "serve": "node serve.mjs",
     "test": "node run.mjs"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "ndarray": "^1.1.1",
     "parse-dds": "^1.2.1",
     "primitive-sphere": "^3.0.0",
+    "regl": "^2.1.1",
     "regl-stats-widget": "^0.0.1",
     "resl": "^1.0.3",
     "seedrandom": "^3.0.5",
