@@ -599,7 +599,30 @@
     finish(ctx)
   })
 
-  test('batch into framebuffer applies default viewport', function () {
+  test('framebuffer scope restores viewport', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var fbo = ctx.regl.framebuffer({
+      width: 4,
+      height: 4,
+      colorFormat: 'rgba'
+    })
+    var gl = ctx.regl._gl
+    var setup = ctx.regl({ framebuffer: fbo })
+    setup(function () {
+      var viewport = gl.getParameter(gl.VIEWPORT)
+      assert(viewport[2] === 4 && viewport[3] === 4, 'scope fbo viewport')
+    })
+    var restored = gl.getParameter(gl.VIEWPORT)
+    assert(
+      restored[2] === gl.drawingBufferWidth &&
+        restored[3] === gl.drawingBufferHeight,
+      'scope restores canvas viewport'
+    )
+    finish(ctx)
+  })
+
+  test('batch into framebuffer restores viewport', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')
     var fbo = ctx.regl.framebuffer({
@@ -617,7 +640,11 @@
     })
     draw([{}, {}])
     var viewport = ctx.regl._gl.getParameter(ctx.regl._gl.VIEWPORT)
-    assert(viewport[2] === 4 && viewport[3] === 4, 'batch fbo viewport')
+    assert(
+      viewport[2] === ctx.regl._gl.drawingBufferWidth &&
+        viewport[3] === ctx.regl._gl.drawingBufferHeight,
+      'batch restores canvas viewport'
+    )
     finish(ctx)
   })
 

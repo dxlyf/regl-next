@@ -1,15 +1,15 @@
 /**
- * 绘制命令编译器与执行器。
+ * 缁樺埗鍛戒护缂栬瘧鍣ㄤ笌鎵ц鍣ㄣ€?
  *
- * 设计目标：
- * 1. 保持 regl 的调用风格：`regl({...})` 返回既可调用、又可作为 scope / batch 使用的命令。
- * 2. 放弃 `new Function` 代码生成，改为「编译求值器 + 显式绘制计划」，兼顾 CSP、可读性和 WebGL2 扩展性。
- * 3. 关键路径（状态解析、属性绑定、uniform 上传）尽量做到零分配、可缓存。
+ * 璁捐鐩爣锛?
+ * 1. 淇濇寔 regl 鐨勮皟鐢ㄩ鏍硷細`regl({...})` 杩斿洖鏃㈠彲璋冪敤銆佸張鍙綔涓?scope / batch 浣跨敤鐨勫懡浠ゃ€?
+ * 2. 鏀惧純 `new Function` 浠ｇ爜鐢熸垚锛屾敼涓恒€岀紪璇戞眰鍊煎櫒 + 鏄惧紡缁樺埗璁″垝銆嶏紝鍏奸【 CSP銆佸彲璇绘€у拰 WebGL2 鎵╁睍鎬с€?
+ * 3. 鍏抽敭璺緞锛堢姸鎬佽В鏋愩€佸睘鎬х粦瀹氥€乽niform 涓婁紶锛夊敖閲忓仛鍒伴浂鍒嗛厤銆佸彲缂撳瓨銆?
  *
- * 命令的三种执行模式：
- * - draw：传入 props，执行一次绘制；
- * - batch：传入数组或数字，按 props 批量绘制；
- * - scope：传入回调，把当前状态、uniform / attribute 设置给子命令。
+ * 鍛戒护鐨勪笁绉嶆墽琛屾ā寮忥細
+ * - draw锛氫紶鍏?props锛屾墽琛屼竴娆＄粯鍒讹紱
+ * - batch锛氫紶鍏ユ暟缁勬垨鏁板瓧锛屾寜 props 鎵归噺缁樺埗锛?
+ * - scope锛氫紶鍏ュ洖璋冿紝鎶婂綋鍓嶇姸鎬併€乽niform / attribute 璁剧疆缁欏瓙鍛戒护銆?
  */
 
 import {
@@ -111,7 +111,7 @@ export interface CommandRuntime {
   readonly framebuffers: FramebufferStore
   readonly vaos: VertexArrayStore
   readonly scope: ScopeState
-  /** 每帧上下文（时间、视口尺寸、像素比等）。 */
+  /** 姣忓抚涓婁笅鏂囷紙鏃堕棿銆佽鍙ｅ昂瀵搞€佸儚绱犳瘮绛夛級銆?*/
   readonly context: Record<string, unknown>
   readonly profile: boolean
   readonly timer: TimerLike | null
@@ -128,7 +128,7 @@ export interface CommandRuntime {
     maxTextureUnits: number
   }
   contextLost: boolean
-  /** 当前 batch id；regl.batch 内的命令共享同一个 batchId。 */
+  /** 褰撳墠 batch id锛況egl.batch 鍐呯殑鍛戒护鍏变韩鍚屼竴涓?batchId銆?*/
   batchId: number
   currentFramebuffer: FramebufferInternal | null
   ensureUsable(): void
@@ -136,10 +136,10 @@ export interface CommandRuntime {
 }
 
 /**
- * 分层 scope map：子层只记录本次 scope 的改动，读取时回退到父层。
+ * 鍒嗗眰 scope map锛氬瓙灞傚彧璁板綍鏈 scope 鐨勬敼鍔紝璇诲彇鏃跺洖閫€鍒扮埗灞傘€?
  *
- * 之前的 snapshot() 每次都会 new Map 复制三张表；嵌套 scope 或每帧调用时
- * 会产生大量短命对象。这里改为 O(1) 的父子链，snapshot/restore 只切换引用。
+ * 涔嬪墠鐨?snapshot() 姣忔閮戒細 new Map 澶嶅埗涓夊紶琛紱宓屽 scope 鎴栨瘡甯ц皟鐢ㄦ椂
+ * 浼氫骇鐢熷ぇ閲忕煭鍛藉璞°€傝繖閲屾敼涓?O(1) 鐨勭埗瀛愰摼锛宻napshot/restore 鍙垏鎹㈠紩鐢ㄣ€?
  */
 class ScopeMap<K, V> extends Map<K, V> {
   private readonly parent: Map<K, V> | null
@@ -159,7 +159,7 @@ class ScopeMap<K, V> extends Map<K, V> {
   }
 }
 
-  /** scope 命令共享的状态。 */
+  /** scope 鍛戒护鍏变韩鐨勭姸鎬併€?*/
   export class ScopeState {
   attributes: Map<string, AttributeRecord> = new ScopeMap()
   uniforms: Map<string, unknown> = new ScopeMap()
@@ -185,7 +185,7 @@ class ScopeMap<K, V> extends Map<K, V> {
       vao: this.vao,
       framebuffer: this.framebuffer
     }
-    // 新的一层只记录本层写入；读取时通过 ScopeMap 回退到父层。
+    // 鏂扮殑涓€灞傚彧璁板綍鏈眰鍐欏叆锛涜鍙栨椂閫氳繃 ScopeMap 鍥為€€鍒扮埗灞傘€?
     this.attributes = new ScopeMap(this.attributes)
     this.uniforms = new ScopeMap(this.uniforms)
     this.uniformBlocks = new ScopeMap(this.uniformBlocks)
@@ -215,12 +215,12 @@ interface ScopeSnapshot {
   framebuffer: FramebufferInternal | null | undefined
 }
 
-/** 编译后的命令计划。 */
+/** 缂栬瘧鍚庣殑鍛戒护璁″垝銆?*/
 export interface CommandPlan {
   commandName: string
-  /** 静态状态（不依赖 props 的快速路径）。 */
+  /** 闈欐€佺姸鎬侊紙涓嶄緷璧?props 鐨勫揩閫熻矾寰勶級銆?*/
   state: Map<StateName, CompiledValue>
-  /** 动态嵌套状态，例如 blend: regl.prop('blend')。 */
+  /** 鍔ㄦ€佸祵濂楃姸鎬侊紝渚嬪 blend: regl.prop('blend')銆?*/
   nestedState: { prefix: string; value: CompiledValue }[]
   framebuffer?: CompiledValue
   hasFramebuffer: boolean
@@ -238,7 +238,7 @@ export interface CommandPlan {
   vao?: CompiledValue
   staticVAO: VertexArray | null
   ownedVAO: VertexArrayWrapper | null
-  /** 使用 VAO 时，attributes 走 VAO 绑定。 */
+  /** 浣跨敤 VAO 鏃讹紝attributes 璧?VAO 缁戝畾銆?*/
   useVAO: boolean
 
   vert?: CompiledValue
@@ -250,21 +250,21 @@ export interface CommandPlan {
   context: Map<string, CompiledValue>
   profile?: CompiledValue
 
-  /** 静态 shader 对应的 program。 */
+  /** 闈欐€?shader 瀵瑰簲鐨?program銆?*/
   programPlan: ProgramPlan | null
-  /** 动态 shader 时按 program 缓存计划。 */
+  /** 鍔ㄦ€?shader 鏃舵寜 program 缂撳瓨璁″垝銆?*/
   programPlans: Map<number, ProgramPlan>
-  /** 命令创建并负责销毁的 buffer。 */
+  /** 鍛戒护鍒涘缓骞惰礋璐ｉ攢姣佺殑 buffer銆?*/
   ownedBuffers: Buffer[]
-  /** 显式 attribute location 绑定。 */
+  /** 鏄惧紡 attribute location 缁戝畾銆?*/
   attribLocations: [number, string][] | null
 }
 
 interface CompiledAttribute {
   value: CompiledValue
-  /** 静态解析好的 attribute 记录。 */
+  /** 闈欐€佽В鏋愬ソ鐨?attribute 璁板綍銆?*/
   record?: AttributeRecord
-  /** 静态 attribute 对应的 buffer。 */
+  /** 闈欐€?attribute 瀵瑰簲鐨?buffer銆?*/
   ownedBuffer?: Buffer
 }
 
@@ -273,14 +273,14 @@ interface ProgramPlan {
   attributes: AttributePlan[]
   uniforms: UniformPlan[]
   blocks: UniformBlockPlan[]
-  /** 构建时的反射版本；restore 后据此刷新 location。 */
+  /** 鏋勫缓鏃剁殑鍙嶅皠鐗堟湰锛況estore 鍚庢嵁姝ゅ埛鏂?location銆?*/
   version: number
 }
 
 interface UniformBlockPlan {
   info: ProgramInfo['uniformBlocks'][number]
   value: CompiledValue | null
-  /** Phase 2：结构化值自动打包使用的内部 UBO。 */
+  /** Phase 2锛氱粨鏋勫寲鍊艰嚜鍔ㄦ墦鍖呬娇鐢ㄧ殑鍐呴儴 UBO銆?*/
   owned?: OwnedUniformBlock
 }
 
@@ -297,7 +297,7 @@ interface AttributePlan {
   name: string
   location: number
   typeSize: number
-  /** 是否使用整数 attribute（ivec / uvec / int / uint）。 */
+  /** 鏄惁浣跨敤鏁存暟 attribute锛坕vec / uvec / int / uint锛夈€?*/
   integer: boolean
   value: CompiledValue | null
 }
@@ -307,19 +307,19 @@ interface UniformPlan {
   location: WebGLUniformLocation
   type: number
   value: CompiledValue | null
-  /** 数组 uniform 的基名，例如 u[2] -> u。 */
+  /** 鏁扮粍 uniform 鐨勫熀鍚嶏紝渚嬪 u[2] -> u銆?*/
   arrayBase?: string
   arrayIndex?: number
 }
 
-/** 编译后的命令函数。 */
+/** 缂栬瘧鍚庣殑鍛戒护鍑芥暟銆?*/
 export interface REGLCommand {
   (props?: Record<string, unknown>): void
   (count: number, body: CommandBody): void
   (props: Record<string, unknown>[], body: CommandBody): void
   (body: CommandBody): void
   stats: CommandStats
-  /** 获取 program 中 uniform block 的公共布局；静态 shader 编译后即可用。 */
+  /** 鑾峰彇 program 涓?uniform block 鐨勫叕鍏卞竷灞€锛涢潤鎬?shader 缂栬瘧鍚庡嵆鍙敤銆?*/
   uniformBlockLayout(blockName: string): UniformBlockLayout | null
   destroy(): void
 }
@@ -331,7 +331,7 @@ export type CommandBody = (
 ) => void
 
 // ---------------------------------------------------------------------------
-// 选项扁平化
+// 閫夐」鎵佸钩鍖?
 // ---------------------------------------------------------------------------
 const NESTED_KEYS = [
   'blend',
@@ -362,10 +362,10 @@ const OPTION_KEYS = new Set([
 ])
 
 /**
- * 把用户传入的嵌套选项展开为扁平 key。
+ * 鎶婄敤鎴蜂紶鍏ョ殑宓屽閫夐」灞曞紑涓烘墎骞?key銆?
  *   stencil: { op: {...} }              -> 'stencil.opFront', 'stencil.opBack'
  *
- * 如果嵌套值整体是动态变量（例如 blend: regl.prop('blend')），则保留为 dynamicNested，在绘制时再展开。 */
+ * 濡傛灉宓屽鍊兼暣浣撴槸鍔ㄦ€佸彉閲忥紙渚嬪 blend: regl.prop('blend')锛夛紝鍒欎繚鐣欎负 dynamicNested锛屽湪缁樺埗鏃跺啀灞曞紑銆?*/
 function flattenOptions(options: Record<string, unknown>): {
   flat: Map<string, unknown>
   nested: { prefix: string; value: unknown }[]
@@ -375,7 +375,7 @@ function flattenOptions(options: Record<string, unknown>): {
 
   for (const key of Object.keys(options)) {
     const value = options[key]
-    // 允许显式传 undefined 表示「不设置这个状态」，继续处理下一个。
+    // 鍏佽鏄惧紡浼?undefined 琛ㄧず銆屼笉璁剧疆杩欎釜鐘舵€併€嶏紝缁х画澶勭悊涓嬩竴涓€?
 if (value === undefined) continue
     if (NESTED_KEYS.indexOf(key) >= 0) {
       if (isDynamicLike(value)) {
@@ -403,12 +403,12 @@ if (value === undefined) continue
         }
         continue
       }
-      // 布尔简写只用于 enable，其他写法直接报错。
+      // 甯冨皵绠€鍐欏彧鐢ㄤ簬 enable锛屽叾浠栧啓娉曠洿鎺ユ姤閿欍€?
       commandRaise(`invalid ${key} option`)
     }
 
     if (key === 'stencil' || key === 'attributes' || key === 'uniforms' || key === 'context') {
-      // 由各命令自行处理。
+      // 鐢卞悇鍛戒护鑷澶勭悊銆?
 }
 
     flat.set(key, value)
@@ -422,7 +422,7 @@ function isDynamicLike(value: unknown): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 编译
+// 缂栬瘧
 // ---------------------------------------------------------------------------
 let COMMAND_COUNTER = 0
 
@@ -437,7 +437,7 @@ export function compileCommand(
   const { flat, nested } = flattenOptions(options)
 
   // -------------------------------------------------------------------------
-  // 校验输入参数
+  // 鏍￠獙杈撳叆鍙傛暟
   // -------------------------------------------------------------------------
 if (DEV) {
     for (const key of flat.keys()) {
@@ -448,7 +448,7 @@ if (DEV) {
   }
 
   // -------------------------------------------------------------------------
-  // 状态
+  // 鐘舵€?
   // -------------------------------------------------------------------------
 const state = new Map<StateName, CompiledValue>()
   for (const key of STATE_NAMES) {
@@ -483,7 +483,7 @@ const hasFramebuffer = flat.has('framebuffer')
   }
 
   // -------------------------------------------------------------------------
-  // 绘制参数
+  // 缁樺埗鍙傛暟
   // -------------------------------------------------------------------------
 const elementsValue = flat.get('elements')
   let elements: CompiledValue | undefined
@@ -607,7 +607,7 @@ const attributeOption = (flat.get('attributes') || {}) as Record<string, unknown
 
   const attributeKeys = Object.keys(attributeOption)
   if (attributeKeys.length > 0) {
-    // 如果所有 attribute 都是数字，则视为显式 attribute location（配合 VAO 使用）。
+    // 濡傛灉鎵€鏈?attribute 閮芥槸鏁板瓧锛屽垯瑙嗕负鏄惧紡 attribute location锛堥厤鍚?VAO 浣跨敤锛夈€?
 let allNumbers = true
     for (const name of attributeKeys) {
       if (typeof attributeOption[name] !== 'number') {
@@ -616,7 +616,7 @@ let allNumbers = true
       }
     }
     if (allNumbers) {
-      // 显式 attribute location 时使用 VAO（命令自己或 scope 提供）。
+      // 鏄惧紡 attribute location 鏃朵娇鐢?VAO锛堝懡浠よ嚜宸辨垨 scope 鎻愪緵锛夈€?
       useVAO = true
       attribLocations = attributeKeys.map((name) => [
         attributeOption[name] as number,
@@ -686,7 +686,7 @@ const uniformOption = (flat.get('uniforms') || {}) as Record<string, unknown>
     : undefined
 
   // -------------------------------------------------------------------------
-  // 组装计划
+  // 缁勮璁″垝
   // -------------------------------------------------------------------------
 const plan: CommandPlan = {
     commandName,
@@ -719,7 +719,7 @@ const plan: CommandPlan = {
     attribLocations
   }
 
-  // 静态 shader 立即编译，尽早暴露错误。
+  // 闈欐€?shader 绔嬪嵆缂栬瘧锛屽敖鏃╂毚闇查敊璇€?
 if (vert && frag && !vert.dynamic && !frag.dynamic) {
     const program = runtime.shaders.program(
       vert.staticValue as string,
@@ -740,7 +740,7 @@ function isVAOValue(value: unknown): boolean {
   )
 }
 
-  /** elements 的配置对象（不是数据，也不是 Elements 资源）。 */
+  /** elements 鐨勯厤缃璞★紙涓嶆槸鏁版嵁锛屼篃涓嶆槸 Elements 璧勬簮锛夈€?*/
 function isElementsConfig(value: unknown): boolean {
   return (
     !!value &&
@@ -775,7 +775,7 @@ function validateBox(value: unknown, name: string, command: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Program 缓存
+// Program 缂撳瓨
 // ---------------------------------------------------------------------------
 
 function buildProgramPlan(
@@ -785,7 +785,7 @@ function buildProgramPlan(
   const attributes: AttributePlan[] = []
   for (const info of program.attributes) {
     let value = plan.attributes.get(info.name)?.value || null
-    // 兼容 WebGL2 结构体数组：attribute 名称可能带数组下标，无需额外处理。
+    // 鍏煎 WebGL2 缁撴瀯浣撴暟缁勶細attribute 鍚嶇О鍙兘甯︽暟缁勪笅鏍囷紝鏃犻渶棰濆澶勭悊銆?
     attributes.push({
       name: info.name,
       location: info.location as number,
@@ -842,8 +842,8 @@ function attachStaticUniformBlock(value: unknown, info: ProgramInfo['uniformBloc
 }
 
 /**
- * 上下文恢复后 program 的 uniform / attribute location 会变化。
- * 这里按名称重新同步一次；版本一致时直接返回。
+ * 涓婁笅鏂囨仮澶嶅悗 program 鐨?uniform / attribute location 浼氬彉鍖栥€?
+ * 杩欓噷鎸夊悕绉伴噸鏂板悓姝ヤ竴娆★紱鐗堟湰涓€鑷存椂鐩存帴杩斿洖銆?
  */
 function refreshProgramPlan(plan: ProgramPlan): ProgramPlan {
   if (plan.version === plan.program.version) return plan
@@ -855,7 +855,7 @@ function refreshProgramPlan(plan: ProgramPlan): ProgramPlan {
     const info = plan.program.uniforms.find((u) => u.name === uniform.name)
     if (info) uniform.location = info.location as WebGLUniformLocation
   }
-  // block 信息在 restore 后可能变化，按名称同步。
+  // block 淇℃伅鍦?restore 鍚庡彲鑳藉彉鍖栵紝鎸夊悕绉板悓姝ャ€?
 for (const block of plan.blocks) {
     const info = plan.program.uniformBlocks.find(
       (b) => b.name === block.info.name
@@ -866,7 +866,7 @@ for (const block of plan.blocks) {
   return plan
 }
 
-  /** shader 中 attribute 类型占用的分量数。 */
+  /** shader 涓?attribute 绫诲瀷鍗犵敤鐨勫垎閲忔暟銆?*/
 function attributeTypeSize(type: number): number {
   switch (type) {
     case GL.FLOAT_VEC2:
@@ -889,7 +889,7 @@ function attributeTypeSize(type: number): number {
   }
 }
 
-  /** WebGL2 中使用 vertexAttribIPointer 的整数 attribute 类型。 */
+  /** WebGL2 涓娇鐢?vertexAttribIPointer 鐨勬暣鏁?attribute 绫诲瀷銆?*/
 function isIntegerAttributeType(type: number): boolean {
   switch (type) {
     case GL.INT:
@@ -907,7 +907,7 @@ function isIntegerAttributeType(type: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// 执行命令
+// 鎵ц鍛戒护
 // ---------------------------------------------------------------------------
 const EMPTY_PROPS: Record<string, unknown>[] = []
 
@@ -1026,7 +1026,7 @@ function destroyPlan(runtime: CommandRuntime, plan: CommandPlan): void {
 }
 
 // ---------------------------------------------------------------------------
-// 绘制上下文
+// 缁樺埗涓婁笅鏂?
 
 interface DrawFrame {
   thisArg: unknown
@@ -1035,7 +1035,7 @@ interface DrawFrame {
   batchId: number
 }
 
-/** 应用 context 覆盖，返回恢复函数。 */
+/** 搴旂敤 context 瑕嗙洊锛岃繑鍥炴仮澶嶅嚱鏁般€?*/
 function applyContext(
   runtime: CommandRuntime,
   plan: CommandPlan,
@@ -1054,7 +1054,7 @@ function applyContext(
   }
 }
 
-/** 计算当前 framebuffer 的宽高。 */
+/** 璁＄畻褰撳墠 framebuffer 鐨勫楂樸€?*/
 function framebufferSize(
   runtime: CommandRuntime,
   fb: FramebufferInternal | null
@@ -1090,7 +1090,7 @@ function normalizeBox(
 }
 
 /**
- * 绑定 framebuffer 并更新上层记录的 framebuffer 尺寸。 */
+ * 缁戝畾 framebuffer 骞舵洿鏂颁笂灞傝褰曠殑 framebuffer 灏哄銆?*/
 function setFramebuffer(
   runtime: CommandRuntime,
   fb: FramebufferInternal | null
@@ -1101,8 +1101,20 @@ function setFramebuffer(
   runtime.context.framebufferHeight = h
 }
 
+/** 鎭㈠鍒颁箣鍓嶇殑 framebuffer 鏃讹紝鍚屾鎭㈠榛樿 viewport銆?*/
+function restoreFramebuffer(
+  runtime: CommandRuntime,
+  fb: FramebufferInternal | null
+): void {
+  setFramebuffer(runtime, fb)
+  const [w, h] = framebufferSize(runtime, fb)
+  runtime.state.viewport(0, 0, w, h)
+  runtime.context.viewportWidth = w
+  runtime.context.viewportHeight = h
+}
+
 /**
- * 解析 command 的 framebuffer；undefined 表示「不改变」。 */
+ * 瑙ｆ瀽 command 鐨?framebuffer锛泆ndefined 琛ㄧず銆屼笉鏀瑰彉銆嶃€?*/
 function resolveFramebuffer(
   runtime: CommandRuntime,
   plan: CommandPlan,
@@ -1122,7 +1134,7 @@ function resolveFramebuffer(
 }
 
 // ---------------------------------------------------------------------------
-// 单帧绘制
+// 鍗曞抚缁樺埗
 // ---------------------------------------------------------------------------
 
 function executeDraw(
@@ -1174,7 +1186,7 @@ const [fbWidth, fbHeight] = framebufferSize(runtime, runtime.currentFramebuffer)
       runtime.context.viewportHeight = fbHeight
     }
 
-    // 状态
+    // 鐘舵€?
 applyStatePlans(runtime, plan, frame)
     const scissorPlan = plan.state.get('scissor.box')
     if (scissorPlan) {
@@ -1233,14 +1245,14 @@ if (!vao) {
       if (entry.stream) runtime.buffers.destroyStream(entry.buffer)
     }
     if (runtime.state.currentVAO) {
-      // 解绑 VAO，避免污染后续绘制。
+      // 瑙ｇ粦 VAO锛岄伩鍏嶆薄鏌撳悗缁粯鍒躲€?
 if (runtime.caps.hasVAO) runtime.caps.bindVertexArray(null)
       runtime.state.currentVAO = null
       runtime.state.invalidateVertexArrays()
     }
 
     if (runtime.currentFramebuffer !== previousFramebuffer) {
-      setFramebuffer(runtime, previousFramebuffer)
+      restoreFramebuffer(runtime, previousFramebuffer)
     }
     if (restoreContext) restoreContext()
   }
@@ -1260,7 +1272,7 @@ function applyStatePlans(
       plan.commandName
     )
   }
-  // 动态嵌套状态。
+  // 鍔ㄦ€佸祵濂楃姸鎬併€?
 for (const entry of plan.nestedState) {
     const object = entry.value.resolve(frame as EvalContext)
     if (!object || typeof object !== 'object') {
@@ -1280,7 +1292,7 @@ for (const entry of plan.nestedState) {
       applyStateValue(runtime.state, stateName as StateName, obj[key], plan.commandName)
     }
   }
-  // scissor.box 需要根据 framebuffer 尺寸补全 width / height。
+  // scissor.box 闇€瑕佹牴鎹?framebuffer 灏哄琛ュ叏 width / height銆?
 const scissor = plan.state.get('scissor.box')
   if (scissor) {
     const [w, h] = framebufferSize(runtime, runtime.currentFramebuffer)
@@ -1314,8 +1326,8 @@ function applyScissorPlan(
 }
 
 /**
- * 应用动态嵌套状态（例如 blend: regl.prop('blend')）。
- * @param propDependent true 表示应用依赖 props 的项；false 表示应用不依赖 props 的项。
+ * 搴旂敤鍔ㄦ€佸祵濂楃姸鎬侊紙渚嬪 blend: regl.prop('blend')锛夈€?
+ * @param propDependent true 琛ㄧず搴旂敤渚濊禆 props 鐨勯」锛沠alse 琛ㄧず搴旂敤涓嶄緷璧?props 鐨勯」銆?
  */
 function applyNestedState(
   runtime: CommandRuntime,
@@ -1371,10 +1383,10 @@ function resolveVAO(
       }
       return vao
     }
-    // 显式 vao 解析为 null 时，回退到 scope 的 targetVAO（和 regl 一致）。
+    // 鏄惧紡 vao 瑙ｆ瀽涓?null 鏃讹紝鍥為€€鍒?scope 鐨?targetVAO锛堝拰 regl 涓€鑷达級銆?
 return plan.useVAO ? scope.vao : null
   }
-  // 使用 numeric attribute location 的命令，VAO 从 scope 继承。
+  // 浣跨敤 numeric attribute location 鐨勫懡浠わ紝VAO 浠?scope 缁ф壙銆?
 if (plan.useVAO) {
     return scope.vao
   }
@@ -1402,8 +1414,8 @@ function ensureProgramPlan(
     commandRaise('missing fragment shader', plan.commandName)
   }
 
-  // 如果该 shader 组合已经在本命令的 programPlans 中，直接复用；
-  // 不要先调用 shader.program()，否则每次 draw 都会增加 refCount。
+  // 濡傛灉璇?shader 缁勫悎宸茬粡鍦ㄦ湰鍛戒护鐨?programPlans 涓紝鐩存帴澶嶇敤锛?
+  // 涓嶈鍏堣皟鐢?shader.program()锛屽惁鍒欐瘡娆?draw 閮戒細澧炲姞 refCount銆?
   const cached = runtime.shaders.findProgram(
     vert,
     frag,
@@ -1513,7 +1525,7 @@ function applyAttribute(
 }
 
 // ---------------------------------------------------------------------------
-// uniform block 绑定
+// uniform block 缁戝畾
 // ---------------------------------------------------------------------------
 
 function ensureOwnedUniformBlock(
@@ -1538,7 +1550,7 @@ function ensureOwnedUniformBlock(
       owned.buffer.byteLength >= info.dataSize &&
       owned.signature === signature
     ) {
-      // restore 后 block 信息可能变化，按名称重新同步。
+      // restore 鍚?block 淇℃伅鍙兘鍙樺寲锛屾寜鍚嶇О閲嶆柊鍚屾銆?
       owned.blockInfo = info
       owned.layout = makeUniformBlockLayout(info)
       return owned
@@ -1635,7 +1647,7 @@ function bindUniformBlocks(
     }
 
     if (values) {
-      // Phase 2：结构化值由命令持有内部 UBO。
+      // Phase 2锛氱粨鏋勫寲鍊肩敱鍛戒护鎸佹湁鍐呴儴 UBO銆?
 const owned = ensureOwnedUniformBlock(runtime, block)
       const staticValue = !!block.value && !block.value.dynamic
       const handle = owned.buffer.handle
@@ -1660,7 +1672,7 @@ const owned = ensureOwnedUniformBlock(runtime, block)
       }
       buffer = owned.buffer
     } else {
-      // Phase 1：解析并校验 std140 layout；首次绑定时顺便分配 buffer。
+      // Phase 1锛氳В鏋愬苟鏍￠獙 std140 layout锛涢娆＄粦瀹氭椂椤轰究鍒嗛厤 buffer銆?
       owner!.attachLayout(block.info)
       buffer = owner!._buffer
     }
@@ -1724,7 +1736,7 @@ const owned = ensureOwnedUniformBlock(runtime, block)
 }
 
 // ---------------------------------------------------------------------------
-// uniform 上传
+// uniform 涓婁紶
 // ---------------------------------------------------------------------------
 const matrixScratch = new Float32Array(16)
 
@@ -1790,7 +1802,7 @@ function uploadUniforms(
       if (value instanceof Float32Array) {
         data = value
       } else if (ArrayBuffer.isView(value)) {
-        // Float64Array 不能直接按字节重解释，需逐元素转换。
+        // Float64Array 涓嶈兘鐩存帴鎸夊瓧鑺傞噸瑙ｉ噴锛岄渶閫愬厓绱犺浆鎹€?
 const source = value as unknown as ArrayLike<number>
         if (DEV) {
           checkCommand(
@@ -1868,7 +1880,7 @@ const source = value as unknown as ArrayLike<number>
       continue
     }
 
-    // 向量既接受 TypedArray，也接受标量（标量视为重复分量）。
+    // 鍚戦噺鏃㈡帴鍙?TypedArray锛屼篃鎺ュ彈鏍囬噺锛堟爣閲忚涓洪噸澶嶅垎閲忥級銆?
 checkCommand(
       (Array.isArray(value) || ArrayBuffer.isView(value)) &&
         (value as ArrayLike<number>).length === info.components,
@@ -1961,7 +1973,7 @@ function resolveSamplerTexture(
     }
   }
 
-  // framebuffer -> 颜色附件纹理（regl 的便利行为）。
+  // framebuffer -> 棰滆壊闄勪欢绾圭悊锛坮egl 鐨勪究鍒╄涓猴級銆?
 if (isFramebuffer(textureValue)) {
     const fb = runtime.framebuffers.get(textureValue)
     if (!fb || fb.colorAttachments.length === 0) {
@@ -2019,7 +2031,7 @@ if (isFramebuffer(textureValue)) {
       sampler
     }
   }
-  // 其它采样类型：1D / 2D array 等只接受带 _texture 的资源。
+  // 鍏跺畠閲囨牱绫诲瀷锛?D / 2D array 绛夊彧鎺ュ彈甯?_texture 鐨勮祫婧愩€?
 const texture = (textureValue as { _texture?: TextureInternal })?._texture
   if (!texture) {
     raise(`invalid texture for uniform ${uniformName}`)
@@ -2028,7 +2040,7 @@ const texture = (textureValue as { _texture?: TextureInternal })?._texture
 }
 
 // ---------------------------------------------------------------------------
-// draw 调用
+// draw 璋冪敤
 // ---------------------------------------------------------------------------
 
 function performDraw(
@@ -2041,7 +2053,7 @@ function performDraw(
   const gl = runtime.gl
   const ec = frame as EvalContext
 
-  // 解析 elements
+  // 瑙ｆ瀽 elements
 let elements: ElementBuffer | null = null
   let elementsValue: unknown = undefined
   if (plan.elements) {
@@ -2143,7 +2155,7 @@ let offset: number
   if (count <= 0) return
 
   if (elements) {
-    // 使用 VAO 时 ELEMENT_ARRAY_BUFFER 已经绑定在 VAO 里。
+    // 浣跨敤 VAO 鏃?ELEMENT_ARRAY_BUFFER 宸茬粡缁戝畾鍦?VAO 閲屻€?
 if (!vao) {
       if (!elements.buffer.handle) {
         commandRaise('element buffer has been destroyed', plan.commandName)
@@ -2178,7 +2190,7 @@ function indexByteSize(type: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// 批量绘制
+// 鎵归噺缁樺埗
 // ---------------------------------------------------------------------------
 
 function executeBatch(
@@ -2224,7 +2236,7 @@ function executeBatch(
     if (fb !== undefined) setFramebuffer(runtime, fb)
   }
 
-  // 应用不依赖 props 的状态。
+  // 搴旂敤涓嶄緷璧?props 鐨勭姸鎬併€?
 for (const [name, value] of plan.state) {
     if (name === 'scissor.box' || name === 'viewport') continue
     if (!value.propDep) {
@@ -2307,14 +2319,14 @@ const [fbWidth, fbHeight] = framebufferSize(
             runtime.context.viewportHeight = box.height
           }
         } else if (runtime.currentFramebuffer) {
-          // batch 绘制到 FBO 时，也要应用默认 viewport。
-          // state cache 会消除重复的 gl.viewport 调用。
+          // batch 缁樺埗鍒?FBO 鏃讹紝涔熻搴旂敤榛樿 viewport銆?
+          // state cache 浼氭秷闄ら噸澶嶇殑 gl.viewport 璋冪敤銆?
           runtime.state.viewport(0, 0, fbWidth, fbHeight)
           runtime.context.viewportWidth = fbWidth
           runtime.context.viewportHeight = fbHeight
         }
 
-        // 应用依赖 props 的状态。
+        // 搴旂敤渚濊禆 props 鐨勭姸鎬併€?
 for (const [name, value] of plan.state) {
           if (name === 'scissor.box' || name === 'viewport') continue
           if (value.propDep) {
@@ -2375,7 +2387,7 @@ const vao = resolveVAO(plan, frame, restoredScope)
     }
     runtime.scope.restore(restoredScope)
     if (runtime.currentFramebuffer !== previousFramebuffer) {
-      setFramebuffer(runtime, previousFramebuffer)
+      restoreFramebuffer(runtime, previousFramebuffer)
     }
     if (restoreContext) restoreContext()
   }
@@ -2389,7 +2401,7 @@ function contextInvariant(plan: CommandPlan): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Scope 命令
+// Scope 鍛戒护
 // ---------------------------------------------------------------------------
 
 function executeScope(
@@ -2443,7 +2455,7 @@ const [fbWidth, fbHeight] = framebufferSize(runtime, runtime.currentFramebuffer)
     }
     applyStatePlans(runtime, plan, frame)
 
-    // 保存当前 scope，让 body 内的子命令继承。
+    // 淇濆瓨褰撳墠 scope锛岃 body 鍐呯殑瀛愬懡浠ょ户鎵裤€?
 for (const [name, value] of plan.uniforms) {
       runtime.scope.uniforms.set(name, value.resolve(frame as EvalContext))
     }
@@ -2472,7 +2484,7 @@ if (plan.vert) {
     if (plan.frag) {
       runtime.scope.shader.frag = plan.frag.resolve(frame as EvalContext) as string
     }
-    // draw 参数
+    // draw 鍙傛暟
 if (plan.elements) {
       runtime.scope.draw.elements = plan.elements.resolve(frame as EvalContext) as never
     }
@@ -2490,7 +2502,7 @@ if (plan.elements) {
 const vao = resolveVAO(plan, frame, snapshot)
     if (vao) runtime.scope.vao = vao
 
-    // 执行 body
+    // 鎵ц body
 const previousBatchId = runtime.batchId
     runtime.batchId = batchId
     try {
@@ -2510,20 +2522,20 @@ const previousBatchId = runtime.batchId
     }
     runtime.scope.restore(snapshot)
     if (runtime.currentFramebuffer !== previousFramebuffer) {
-      setFramebuffer(runtime, previousFramebuffer)
+      restoreFramebuffer(runtime, previousFramebuffer)
     }
     if (restoreContext) restoreContext()
   }
 }
 
 // ---------------------------------------------------------------------------
-// 工具
+// 宸ュ叿
 
 function now(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
 }
 
-/** 判断当前命令是否需要性能统计。 */
+/** 鍒ゆ柇褰撳墠鍛戒护鏄惁闇€瑕佹€ц兘缁熻銆?*/
 function wantsProfile(
   runtime: CommandRuntime,
   plan: CommandPlan,
