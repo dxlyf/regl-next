@@ -268,6 +268,7 @@ export function createREGL(args?: InitializationArgs): Regl {
     contextState.tick += 1
     contextState.time = now()
     pollViewport()
+    state.resetFrameState()
     if (runtime.currentFramebuffer === null) {
       state.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
       state.scissor(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)

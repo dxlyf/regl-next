@@ -756,6 +756,73 @@
     finish(ctx)
   })
 
+  test('float MRT G-buffer sample (webgl1)', function () {
+    var ctx = makeRegl('webgl', {
+      extensions: ['webgl_draw_buffers', 'oes_texture_float']
+    })
+    assert(ctx, 'webgl not supported')
+    if (
+      !ctx.regl.hasExtension('webgl_draw_buffers') ||
+      !ctx.regl.hasExtension('oes_texture_float')
+    ) {
+      finish(ctx)
+      return 'skipped (float MRT unavailable)'
+    }
+    var fbo = ctx.regl.framebuffer({
+      color: [
+        ctx.regl.texture({ type: 'float' }),
+        ctx.regl.texture({ type: 'float' }),
+        ctx.regl.texture({ type: 'float' })
+      ],
+      depth: true
+    })
+    fbo.resize(4, 4)
+    var gbuffer = ctx.regl({
+      vert: FULLSCREEN_VERT,
+      frag: [
+        '#extension GL_EXT_draw_buffers : require',
+        'precision mediump float;',
+        'void main () {',
+        '  gl_FragData[0] = vec4(0.2, 0.4, 0.6, 1.0);',
+        '  gl_FragData[1] = vec4(0.1, 0.3, 0.5, 0.0);',
+        '  gl_FragData[2] = vec4(0.7, 0.8, 0.9, 0.0);',
+        '}'
+      ].join('\n'),
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      count: 3,
+      framebuffer: fbo,
+      viewport: { x: 0, y: 0, width: 4, height: 4 }
+    })
+    gbuffer()
+    var display = ctx.regl({
+      vert: FULLSCREEN_VERT,
+      frag: [
+        'precision mediump float;',
+        'uniform sampler2D albedo;',
+        'uniform sampler2D normal;',
+        'void main () {',
+        '  gl_FragColor = vec4(texture2D(albedo, vec2(0.5)).rgb, 1.0) +',
+        '    vec4(texture2D(normal, vec2(0.5)).rgb, 0.0);',
+        '}'
+      ].join('\n'),
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: {
+        albedo: fbo.color[0],
+        normal: fbo.color[1]
+      },
+      count: 3
+    })
+    display()
+    assertPixel(
+      pixelAt(ctx.regl, 8, 8),
+      0,
+      [77, 179, 255, 255],
+      3,
+      'float MRT sample'
+    )
+    finish(ctx)
+  })
+
   test('cube framebuffer', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')
@@ -901,6 +968,29 @@
     near()
     far()
     assertPixel(pixelAt(ctx.regl, 8, 8), 0, [0, 255, 0, 255], 1, 'default depth')
+    finish(ctx)
+  })
+
+  test('poll resets frame state defaults', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var draw = ctx.regl({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 0, 0, 1] },
+      cull: { enable: true },
+      blend: { enable: true },
+      count: 3
+    })
+    draw()
+    var gl = ctx.regl._gl
+    assert(gl.isEnabled(gl.CULL_FACE), 'cull enabled before poll')
+    assert(gl.isEnabled(gl.BLEND), 'blend enabled before poll')
+    ctx.regl.poll()
+    assert(!gl.isEnabled(gl.CULL_FACE), 'poll resets cull')
+    assert(!gl.isEnabled(gl.BLEND), 'poll resets blend')
+    assert(gl.isEnabled(gl.DEPTH_TEST), 'poll keeps depth enabled')
     finish(ctx)
   })
 

@@ -288,6 +288,36 @@ export class GLStateCache {
     this.boundSamplers.length = 0
   }
 
+  /**
+   * 每帧开始时恢复 regl 的默认状态。
+   *
+   * regl 的默认值不是 WebGL 的默认值（例如 depth test 默认开启）。
+   * 示例通常只声明自己关心的状态；如果不按帧复位，上一帧某个 draw 的
+   * cull / blend / frontFace 会泄漏到下一帧，造成视觉差异。
+   */
+  resetFrameState(): void {
+    this.setFlag(GL.BLEND, false)
+    this.setFlag(GL.CULL_FACE, false)
+    this.setFlag(GL.DEPTH_TEST, true)
+    this.setFlag(GL.SCISSOR_TEST, false)
+    this.setFlag(GL.STENCIL_TEST, false)
+    this.setFlag(GL.POLYGON_OFFSET_FILL, false)
+    this.setFlag(GL.SAMPLE_ALPHA_TO_COVERAGE, false)
+    this.setFlag(GL.SAMPLE_COVERAGE, false)
+    this.cullFace(GL.BACK)
+    this.frontFace(GL.CCW)
+    this.depthFunc(GL.LESS)
+    this.depthMask(true)
+    this.depthRange(0, 1)
+    this.colorMask(true, true, true, true)
+    this.blendColor(0, 0, 0, 0)
+    this.blendEquation(GL.FUNC_ADD, GL.FUNC_ADD)
+    this.blendFunc(GL.ONE, GL.ZERO, GL.ONE, GL.ZERO)
+    this.lineWidth(1)
+    this.polygonOffset(0, 0)
+    this.sampleCoverage(1, false)
+  }
+
   // -------------------------------------------------------------------------
   // 开关
   // -------------------------------------------------------------------------
