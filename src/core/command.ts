@@ -543,7 +543,7 @@ const elementsValue = flat.get('elements')
   if (instances && !instances.dynamic) {
     const i = instances.staticValue as number
     checkCommand(
-      typeof i === 'number' && i >= 0 && (i | 0) === i,
+      typeof i === 'number' && i >= -1 && (i | 0) === i,
       'invalid instances',
       commandName
     )
@@ -1340,6 +1340,18 @@ function applyNestedState(
       if (!isStateName(name)) {
         commandRaise(`unknown parameter "${name}"`, plan.commandName)
       }
+      if (name === 'scissor.box') {
+        const [w, h] = framebufferSize(runtime, runtime.currentFramebuffer)
+        const box = normalizeBox(
+          obj[key],
+          w,
+          h,
+          'scissor.box',
+          plan.commandName
+        )
+        runtime.state.scissor(box.x, box.y, box.width, box.height)
+        continue
+      }
       applyStateValue(runtime.state, name as StateName, obj[key], plan.commandName)
     }
   }
@@ -1388,6 +1400,18 @@ function ensureProgramPlan(
   }
   if (typeof frag !== 'string' || !frag) {
     commandRaise('missing fragment shader', plan.commandName)
+  }
+
+  // 如果该 shader 组合已经在本命令的 programPlans 中，直接复用；
+  // 不要先调用 shader.program()，否则每次 draw 都会增加 refCount。
+  const cached = runtime.shaders.findProgram(
+    vert,
+    frag,
+    plan.attribLocations
+  )
+  if (cached) {
+    const cachedPlan = plan.programPlans.get(cached.id)
+    if (cachedPlan) return refreshProgramPlan(cachedPlan)
   }
 
   const program = runtime.shaders.program(
@@ -1464,6 +1488,11 @@ function applyAttribute(
   const buffer = record.buffer
   if (!buffer.handle) {
     commandRaise('attribute buffer has been destroyed')
+  }
+  if (record.divisor > 0 && !runtime.caps.hasInstancing) {
+    commandRaise(
+      'attribute divisor requires WebGL2 or angle_instanced_arrays'
+    )
   }
   const attributeType = record.type || buffer.dtype
   if (binding.integer && attributeType === GL.FLOAT) {
@@ -2084,6 +2113,17 @@ let offset: number
   } else {
     instances = -1
   }
+  checkCommand(
+    instances >= -1,
+    'invalid instances',
+    plan.commandName
+  )
+  if (instances >= 0 && !runtime.caps.hasInstancing) {
+    commandRaise(
+      'instancing requires WebGL2 or angle_instanced_arrays',
+      plan.commandName
+    )
+  }
 
   let primitive: number
   if (plan.primitive) {
@@ -2266,6 +2306,12 @@ const [fbWidth, fbHeight] = framebufferSize(
             runtime.context.viewportWidth = box.width
             runtime.context.viewportHeight = box.height
           }
+        } else if (runtime.currentFramebuffer) {
+          // batch 绘制到 FBO 时，也要应用默认 viewport。
+          // state cache 会消除重复的 gl.viewport 调用。
+          runtime.state.viewport(0, 0, fbWidth, fbHeight)
+          runtime.context.viewportWidth = fbWidth
+          runtime.context.viewportHeight = fbHeight
         }
 
         // 应用依赖 props 的状态。

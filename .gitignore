@@ -3,3 +3,6 @@ dist/
 *.log
 .DS_Store
 .npmrc
+# original regl example generated artifacts
+regl-example/build/
+regl-example/*.html

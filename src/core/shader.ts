@@ -153,6 +153,30 @@ export class ShaderStore {
     return shader!
   }
 
+  private programKey(
+    vertSource: string,
+    fragSource: string,
+    attribLocations: [number, string][] | null
+  ): string {
+    const vertId = this.strings.id(vertSource)
+    const fragId = this.strings.id(fragSource)
+    const locationKey = attribLocations
+      ? '|' + attribLocations.map(([loc, name]) => `${loc}:${name}`).join(',')
+      : ''
+    return `${vertId}/${fragId}${locationKey}`
+  }
+
+  /** 只查找已存在的 program，不增加引用计数。 */
+  findProgram(
+    vertSource: string,
+    fragSource: string,
+    attribLocations: [number, string][] | null
+  ): ProgramInfo | undefined {
+    return this.programs.get(
+      this.programKey(vertSource, fragSource, attribLocations)
+    )
+  }
+
   /**
    * 取得（或创建）program。
    * @param attribLocations 显式 attribute 位置绑定，用于 VAO 场景。
@@ -172,12 +196,7 @@ export class ShaderStore {
       'missing fragment shader'
     )
 
-    const vertId = this.strings.id(vertSource)
-    const fragId = this.strings.id(fragSource)
-    const locationKey = attribLocations
-      ? '|' + attribLocations.map(([loc, name]) => `${loc}:${name}`).join(',')
-      : ''
-    const key = `${vertId}/${fragId}${locationKey}`
+    const key = this.programKey(vertSource, fragSource, attribLocations)
 
     let program = this.programs.get(key)
     if (program) {

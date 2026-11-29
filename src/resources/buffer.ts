@@ -254,6 +254,9 @@ export class BufferStore {
         this.uploadBytes(buffer, typed, usage, persist)
         freeType(typed)
       } else if (Array.isArray(first) || isTypedArray(first)) {
+        if (!dtype && isTypedArray(first)) {
+          buffer.dtype = typedArrayCode(first) || GL.FLOAT
+        }
         const shape = arrayShape(data as unknown as ArrayLike<unknown>)
         let dim = 1
         for (let i = 1; i < shape.length; ++i) dim *= shape[i]

@@ -1298,6 +1298,39 @@ src/
 
 ---
 
+## 原始 regl 示例兼容性
+
+`regl-example/` 保留了 regl 上游的示例源码，并提供到 regl-next 的兼容构建：
+
+```bash
+cd regl-example
+npm install
+npm run build
+npm test
+```
+
+也可以从仓库根目录执行：
+
+```bash
+npm run test:regl-examples
+```
+
+当前结果：
+
+```text
+48/48 regl examples passed
+```
+
+兼容层做了这些处理：
+
+- 把 `require('../regl')` 映射到 regl-next 的 `createREGL`；
+- 默认强制 WebGL1，匹配上游示例的年代和扩展假设；
+- 使用 esbuild 打包 CommonJS 示例和它们的 npm 依赖；
+- 为 Chromium 无法解码的 Ogg/Theora 示例视频提供 WebM 测试替身；
+- 通过本地 HTTP 服务加载 assets，避免 `file://` 的 CORS 限制。
+
+---
+
 ## 性能基准
 
 ```bash
@@ -1326,7 +1359,7 @@ npm run bench
 
 ## 测试
 
-`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 109 个真实 WebGL1/WebGL2 场景，包括：
+`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 114 个真实 WebGL1/WebGL2 场景，包括：
 
 - 三角形、uniform 类型、矩阵、动态变量、batch、scope
 - elements / offset / subdata / 动态索引 / 32 位索引

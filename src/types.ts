@@ -1188,8 +1188,8 @@ export interface Regl {
   context<T = any>(name: string): DynamicVariable<T>
   this<T = any>(name: string): DynamicVariable<T>
 
-  /** 空命令，主要用作 scope。 */
-  draw(): void
+  /** 空命令，也可作为 scope / body 命令使用。 */
+  draw: DrawCommand
 
   /** 同一批命令共享 batchId，用于动态变量缓存与批量绘制。 */
   batch(body: () => void): void

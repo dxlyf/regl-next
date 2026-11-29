@@ -1377,6 +1377,11 @@ export class TextureStore {
         if (!typeSpecified) {
           flags.type = fmt!.type
           flags.typeName = canonicalTypeName(fmt!.type)
+        } else if (flags.type !== fmt!.type) {
+          throw new Error(
+            `(regl) texture format "${formatName}" requires type ` +
+              `"${canonicalTypeName(fmt!.type)}"`
+          )
         }
       }
       hasFormat = true
@@ -1632,8 +1637,10 @@ export class TextureStore {
       if (!wasChannelsExplicit(options)) {
         applyChannelFormat(flags, channels, this.tables)
       }
-      flags.type = GL.UNSIGNED_BYTE
-      flags.typeName = 'uint8'
+      if (!('type' in options)) {
+        flags.type = GL.UNSIGNED_BYTE
+        flags.typeName = 'uint8'
+      }
       if (!width || !height || !depth) {
         throw new Error(
           '(regl) 3D/array texture with ArrayBuffer data requires width, height and depth/layers'
@@ -1881,8 +1888,10 @@ export class TextureStore {
       if (!wasChannelsExplicit(options)) {
         applyChannelFormat(flags, channels, this.tables)
       }
-      flags.type = GL.UNSIGNED_BYTE
-      flags.typeName = 'uint8'
+      if (!('type' in options)) {
+        flags.type = GL.UNSIGNED_BYTE
+        flags.typeName = 'uint8'
+      }
       return this.makeLevel(width, height, channels, flags, pixelStorage, bytes)
     }
 

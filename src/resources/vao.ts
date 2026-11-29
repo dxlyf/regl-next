@@ -63,6 +63,11 @@ export class VertexArray {
     if (!this.handle || !this.caps.hasVAO) return
     const previous = cache.currentVAO
     this.caps.bindVertexArray(this.handle)
+    // 更新 VAO 时先关闭所有旧数组，避免从 buffer 改为 constant
+    // 或删除尾部 attribute 后仍保留 enabled 状态。
+    for (let i = 0; i < cache.attributes.length; ++i) {
+      cache.gl.disableVertexAttribArray(i)
+    }
     // 绑定新 VAO 后属性缓存必须失效
     cache.invalidateVertexArrays()
 
@@ -247,6 +252,7 @@ export class VertexArrayStore {
           if (isElements(elements)) {
             vao.elements.destroy()
             vao.ownsElements = false
+            vao.elements = elements as ElementsWrapper
           } else {
             ;(vao.elements as unknown as (v: unknown) => void)(elements)
             vao.ownsElements = false

@@ -557,6 +557,54 @@
     finish(ctx)
   })
 
+  test('framebuffer.use sets and restores viewport', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var fbo = ctx.regl.framebuffer({
+      width: 4,
+      height: 4,
+      colorFormat: 'rgba'
+    })
+    var gl = ctx.regl._gl
+    ctx.regl.poll()
+    fbo.use(function () {
+      var viewport = gl.getParameter(gl.VIEWPORT)
+      assert(
+        viewport[2] === 4 && viewport[3] === 4,
+        'fbo.use viewport'
+      )
+    })
+    var restored = gl.getParameter(gl.VIEWPORT)
+    assert(
+      restored[2] === gl.drawingBufferWidth &&
+        restored[3] === gl.drawingBufferHeight,
+      'fbo.use restores viewport'
+    )
+    finish(ctx)
+  })
+
+  test('batch into framebuffer applies default viewport', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var fbo = ctx.regl.framebuffer({
+      width: 4,
+      height: 4,
+      colorFormat: 'rgba'
+    })
+    var draw = ctx.regl({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 1, 0, 1] },
+      framebuffer: fbo,
+      count: 3
+    })
+    draw([{}, {}])
+    var viewport = ctx.regl._gl.getParameter(ctx.regl._gl.VIEWPORT)
+    assert(viewport[2] === 4 && viewport[3] === 4, 'batch fbo viewport')
+    finish(ctx)
+  })
+
   test('framebuffer resize', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')
@@ -826,6 +874,29 @@
   // -------------------------------------------------------------------------
   // 资源更新
   // -------------------------------------------------------------------------
+  test('elements count allocates index bytes', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var elements = ctx.regl.elements({ count: 3, type: 'uint16' })
+    var internal = elements._elements
+    assert(
+      internal.buffer.byteLength === 6,
+      'elements count should allocate count * type size'
+    )
+    finish(ctx)
+  })
+
+  test('nested typed-array buffer infers dtype', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var buffer = ctx.regl.buffer([new Uint16Array([0, 1])])
+    assert(
+      buffer._buffer.dtype === ctx.regl._gl.UNSIGNED_SHORT,
+      'nested typed array should keep uint16 dtype'
+    )
+    finish(ctx)
+  })
+
   test('buffer subdata', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')
@@ -1248,6 +1319,22 @@
     })
     draw()
     assertPixel(pixelAt(ctx.regl, 8, 8), 0, [255, 0, 255, 255], 1, 'uint32 elements')
+    finish(ctx)
+  })
+
+  test('instances: -1 is non-instanced', function () {
+    var ctx = makeRegl('webgl2')
+    assert(ctx, 'webgl2 not supported')
+    var draw = ctx.regl({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 0, 1, 1] },
+      instances: -1,
+      count: 3
+    })
+    draw()
+    assertPixel(pixelAt(ctx.regl, 8, 8), 0, [255, 0, 255, 255], 1, 'instances -1')
     finish(ctx)
   })
 

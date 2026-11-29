@@ -329,9 +329,12 @@ export class GLStateCache {
         for (let i = 0; i < colorCount; ++i) {
           buffers[i] = GL.COLOR_ATTACHMENT0 + i
         }
-        // 颜色附件数量为 0 时不能调用 drawBuffers([])
+        // 颜色附件数量为 0 时显式设置 GL_NONE，避免沿用上一个 FBO 的
+        // COLOR_ATTACHMENTn draw buffers，导致 depth-only FBO 不完整。
         if (colorCount > 0) {
           this.capsDrawBuffers(buffers)
+        } else {
+          this.capsDrawBuffers([0])
         }
       } else {
         this.capsDrawBuffers([GL.BACK])

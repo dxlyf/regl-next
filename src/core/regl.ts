@@ -270,6 +270,7 @@ export function createREGL(args?: InitializationArgs): Regl {
     pollViewport()
     if (runtime.currentFramebuffer === null) {
       state.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+      state.scissor(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
     }
   }
 
@@ -279,6 +280,7 @@ export function createREGL(args?: InitializationArgs): Regl {
     state.invalidate()
     pollViewport()
     state.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    state.scissor(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
     if (timer) timer.update()
   }
 
@@ -443,6 +445,10 @@ export function createREGL(args?: InitializationArgs): Regl {
       : [gl.drawingBufferWidth, gl.drawingBufferHeight]
     contextState.framebufferWidth = w
     contextState.framebufferHeight = h
+    // fbo.use() 等价于一个带 framebuffer 的 scope：默认 viewport 跟随 FBO。
+    state.viewport(0, 0, w, h)
+    contextState.viewportWidth = w
+    contextState.viewportHeight = h
     try {
       body()
     } finally {
@@ -452,6 +458,9 @@ export function createREGL(args?: InitializationArgs): Regl {
         : [gl.drawingBufferWidth, gl.drawingBufferHeight]
       contextState.framebufferWidth = pw
       contextState.framebufferHeight = ph
+      state.viewport(0, 0, pw, ph)
+      contextState.viewportWidth = pw
+      contextState.viewportHeight = ph
     }
   }
   framebuffers.setFBO = setFBO as never

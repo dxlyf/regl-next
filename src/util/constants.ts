@@ -135,7 +135,7 @@ export const GL = {
   RED: 0x1903,
   RG: 0x8227,
   RED_INTEGER: 0x8d94,
-  RG_INTEGER: 0x8d98,
+  RG_INTEGER: 0x8228,
   RGB_INTEGER: 0x8d98,
   RGBA_INTEGER: 0x8d99,
 
@@ -397,7 +397,9 @@ export const invalidBlendCombinations: string[] = [
 export const blendEquations: Record<string, number> = {
   add: GL.FUNC_ADD,
   subtract: GL.FUNC_SUBTRACT,
-  'reverse subtract': GL.FUNC_REVERSE_SUBTRACT
+  'reverse subtract': GL.FUNC_REVERSE_SUBTRACT,
+  min: GL.MIN_EXT,
+  max: GL.MAX_EXT
 }
 
 /** 模板操作。 */

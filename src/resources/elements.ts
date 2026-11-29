@@ -194,6 +194,12 @@ export class ElementsStore {
       }
     }
 
+    if (!data && byteLength === 0 && vertCount >= 0) {
+      // regl 兼容：只给 count 时按索引类型推导所需字节数。
+      const type = dtype || GL.UNSIGNED_BYTE
+      byteLength = vertCount * (dataTypeSizes[type] || 1)
+    }
+
     if (data) {
       // 未指定类型时根据数据推断；普通数组默认使用能支持的最大索引类型
       let predictedType = dtype
