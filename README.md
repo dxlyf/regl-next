@@ -1343,6 +1343,7 @@ regl-next | regl | compare
 
 - 把 `require('../regl')` 映射到运行时 shim；
 - 两个实现默认都走 WebGL1，保证对比条件一致；
+- 默认开启 depth test，与 regl 默认状态一致（camera 示例不再出现三角形穿透）；
 - 使用 esbuild 打包示例代码和示例依赖，renderer 作为 external runtime；
 - 为 Chromium 无法解码的 Ogg/Theora 示例视频提供 WebM 测试替身；
 - 通过本地 HTTP 服务加载 assets，避免 `file://` 的 CORS 限制；
@@ -1378,7 +1379,7 @@ npm run bench
 
 ## 测试
 
-`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 114 个真实 WebGL1/WebGL2 场景，包括：
+`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 115 个真实 WebGL1/WebGL2 场景，包括：
 
 - 三角形、uniform 类型、矩阵、动态变量、batch、scope
 - elements / offset / subdata / 动态索引 / 32 位索引

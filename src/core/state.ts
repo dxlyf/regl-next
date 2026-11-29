@@ -232,12 +232,18 @@ export class GLStateCache {
     for (let i = 0; i < maxAttributes; ++i) {
       this.attributes[i] = createAttributeBinding()
     }
+    // regl 的默认深度测试是开启的；WebGL 原生默认是关闭的。
+    this.flags.set(GL.DEPTH_TEST, true)
+    gl.enable(GL.DEPTH_TEST)
     gl.getError()
   }
 
   /** 清除所有缓存，下一次调用会重新提交。（上下文恢复 / 外部修改 _gl 后使用） */
   invalidate(): void {
     this.flags.clear()
+    // 上下文恢复后 WebGL 会回到默认状态，需要重新开启 regl 的默认深度测试。
+    this.flags.set(GL.DEPTH_TEST, true)
+    this.gl.enable(GL.DEPTH_TEST)
     this.program = null
     this.framebuffer = null
     this.framebufferColorCount = 0

@@ -79,7 +79,7 @@
   function makeRegl(version, options) {
     var ctx = getContext(version)
     if (!ctx) return null
-    var regl = createREGL(
+    var raw = createREGL(
       Object.assign(
         {
           gl: ctx.gl,
@@ -94,7 +94,23 @@
         options || {}
       )
     )
-    return { regl: regl, gl: ctx.gl, canvas: ctx.canvas }
+    // Most correctness tests were written with depth testing disabled and
+    // draw multiple full-screen overlays. Keep that harness behavior while
+    // the library itself follows regl's default (depth test enabled).
+    function testRegl(config) {
+      if (
+        config &&
+        typeof config === 'object' &&
+        !('depth' in config)
+      ) {
+        config = Object.assign({}, config, {
+          depth: { enable: false }
+        })
+      }
+      return raw(config)
+    }
+    Object.assign(testRegl, raw)
+    return { regl: testRegl, raw: raw, gl: ctx.gl, canvas: ctx.canvas }
   }
 
   /** 把 GL 状态恢复到默认值，避免测试之间互相污染。 */
@@ -828,6 +844,36 @@
     drawRed()
     drawGreen()
     assertPixel(pixelAt(ctx.regl, 8, 8), 0, [255, 0, 0, 255], 1, 'depth keeps red')
+    finish(ctx)
+  })
+
+  test('default depth test is enabled', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    ctx.raw.clear({ color: [0, 0, 0, 1], depth: 1 })
+    var vert = [
+      'precision mediump float;',
+      'attribute vec2 position;',
+      'uniform float z;',
+      'void main () { gl_Position = vec4(position, z, 1.0); }'
+    ].join('\n')
+    var near = ctx.raw({
+      vert: vert,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [0, 1, 0, 1], z: 0 },
+      count: 3
+    })
+    var far = ctx.raw({
+      vert: vert,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 0, 0, 1], z: 0.5 },
+      count: 3
+    })
+    near()
+    far()
+    assertPixel(pixelAt(ctx.regl, 8, 8), 0, [0, 255, 0, 255], 1, 'default depth')
     finish(ctx)
   })
 
