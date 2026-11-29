@@ -577,7 +577,10 @@ export class GLStateCache {
     if (binding.buffer === null) {
       this.gl.enableVertexAttribArray(location)
     }
-    if (binding.buffer !== pointer.buffer) {
+    if (
+      binding.buffer !== pointer.buffer ||
+      this.arrayBuffer !== pointer.buffer
+    ) {
       this.gl.bindBuffer(GL.ARRAY_BUFFER, pointer.buffer)
       this.arrayBuffer = pointer.buffer
     }
