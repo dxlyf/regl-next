@@ -218,6 +218,7 @@ export function createREGL(args?: InitializationArgs): Regl {
     contextLost,
     batchId: 0,
     currentFramebuffer: null,
+    scopeDepth: 0,
     ensureUsable(): void {
       if (destroyed) raise('regl has been destroyed')
       if (contextLost) raise('context lost')

@@ -13,7 +13,12 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const pages = (await readdir(__dirname))
-  .filter((name) => name.endsWith('.html') && name !== 'compare.html')
+  .filter(
+    (name) =>
+      name.endsWith('.html') &&
+      name !== 'compare.html' &&
+      name !== 'dev.html'
+  )
   .sort()
 
 const MIME = {

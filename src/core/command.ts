@@ -131,6 +131,8 @@ export interface CommandRuntime {
   /** 褰撳墠 batch id锛況egl.batch 鍐呯殑鍛戒护鍏变韩鍚屼竴涓?batchId銆?*/
   batchId: number
   currentFramebuffer: FramebufferInternal | null
+  /** 当前嵌套 scope 深度；0 表示顶层命令。 */
+  scopeDepth: number
   ensureUsable(): void
   bindFramebuffer(fb: FramebufferInternal | null): void
 }
@@ -157,6 +159,15 @@ class ScopeMap<K, V> extends Map<K, V> {
   override has(key: K): boolean {
     return super.has(key) || !!this.parent?.has(key)
   }
+
+  /** 收集当前层及所有父层的值，父层先写入、子层覆盖。 */
+  collect(): Map<K, V> {
+    const result = this.parent
+      ? (this.parent as ScopeMap<K, V>).collect()
+      : new Map<K, V>()
+    for (const [key, value] of this) result.set(key, value)
+    return result
+  }
 }
 
   /** scope 鍛戒护鍏变韩鐨勭姸鎬併€?*/
@@ -164,6 +175,7 @@ class ScopeMap<K, V> extends Map<K, V> {
   attributes: Map<string, AttributeRecord> = new ScopeMap()
   uniforms: Map<string, unknown> = new ScopeMap()
   uniformBlocks: Map<string, unknown> = new ScopeMap()
+  state: Map<StateName, unknown> = new ScopeMap()
   shader: { vert?: string; frag?: string } = {}
   draw: {
     elements?: ElementBuffer | unknown
@@ -180,6 +192,7 @@ class ScopeMap<K, V> extends Map<K, V> {
       attributes: this.attributes,
       uniforms: this.uniforms,
       uniformBlocks: this.uniformBlocks,
+      state: this.state,
       shader: this.shader,
       draw: this.draw,
       vao: this.vao,
@@ -189,6 +202,7 @@ class ScopeMap<K, V> extends Map<K, V> {
     this.attributes = new ScopeMap(this.attributes)
     this.uniforms = new ScopeMap(this.uniforms)
     this.uniformBlocks = new ScopeMap(this.uniformBlocks)
+    this.state = new ScopeMap(this.state)
     this.shader = { ...this.shader }
     this.draw = { ...this.draw }
     return token
@@ -198,6 +212,7 @@ class ScopeMap<K, V> extends Map<K, V> {
     this.attributes = snapshot.attributes
     this.uniforms = snapshot.uniforms
     this.uniformBlocks = snapshot.uniformBlocks
+    this.state = snapshot.state
     this.shader = snapshot.shader
     this.draw = snapshot.draw
     this.vao = snapshot.vao
@@ -209,6 +224,7 @@ interface ScopeSnapshot {
   attributes: Map<string, AttributeRecord>
   uniforms: Map<string, unknown>
   uniformBlocks: Map<string, unknown>
+  state: Map<StateName, unknown>
   shader: { vert?: string; frag?: string }
   draw: ScopeState['draw']
   vao: VertexArray | null
@@ -1035,7 +1051,29 @@ interface DrawFrame {
   batchId: number
 }
 
-/** 搴旂敤 context 瑕嗙洊锛岃繑鍥炴仮澶嶅嚱鏁般€?*/
+/** 顶层命令开始前复位默认状态；scope 内部子命令继承父 scope 状态。 */
+function resetCommandState(runtime: CommandRuntime): void {
+  if (runtime.scopeDepth === 0) {
+    runtime.state.resetFrameState()
+  }
+}
+
+/** 每个 draw 都从默认状态开始；scope 的 uniforms/context 仍会继承。 */
+function resetDrawState(runtime: CommandRuntime): void {
+  runtime.state.resetFrameState()
+}
+
+/** 重新应用当前 scope 链上显式声明的状态。 */
+function applyScopeState(runtime: CommandRuntime): void {
+  const state = (
+    runtime.scope.state as ScopeMap<StateName, unknown>
+  ).collect()
+  for (const [name, value] of state) {
+    applyStateValue(runtime.state, name, value)
+  }
+}
+
+/** 应用 context 覆盖，返回恢复函数。 */
 function applyContext(
   runtime: CommandRuntime,
   plan: CommandPlan,
@@ -1154,6 +1192,8 @@ function executeDraw(
   const start = profiling ? now() : 0
   if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
 
+  resetDrawState(runtime)
+  applyScopeState(runtime)
   const restoreContext = applyContext(runtime, plan, frame)
   const previousFramebuffer = runtime.currentFramebuffer
   const streams: { buffer: Buffer; stream: boolean }[] = []
@@ -2214,6 +2254,8 @@ function executeBatch(
   const start = profiling ? now() : 0
   if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
 
+  resetDrawState(runtime)
+  applyScopeState(runtime)
   const previousFramebuffer = runtime.currentFramebuffer
   const restoredScope = runtime.scope.snapshot()
   const restoreContext = contextInvariant(plan)
@@ -2422,6 +2464,7 @@ function executeScope(
   const profiling = wantsProfile(runtime, plan, frame)
   const start = profiling ? now() : 0
   if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
+  resetCommandState(runtime)
   const restoreContext = applyContext(runtime, plan, frame)
   const previousFramebuffer = runtime.currentFramebuffer
   const snapshot = runtime.scope.snapshot()
@@ -2454,6 +2497,9 @@ const [fbWidth, fbHeight] = framebufferSize(runtime, runtime.currentFramebuffer)
       runtime.context.viewportHeight = fbHeight
     }
     applyStatePlans(runtime, plan, frame)
+    for (const [name, value] of plan.state) {
+      runtime.scope.state.set(name, value.resolve(frame as EvalContext))
+    }
 
     // 淇濆瓨褰撳墠 scope锛岃 body 鍐呯殑瀛愬懡浠ょ户鎵裤€?
 for (const [name, value] of plan.uniforms) {
@@ -2505,9 +2551,11 @@ const vao = resolveVAO(plan, frame, snapshot)
     // 鎵ц body
 const previousBatchId = runtime.batchId
     runtime.batchId = batchId
+    runtime.scopeDepth++
     try {
       body.call(thisArg, runtime.context, props || null, batchId)
     } finally {
+      runtime.scopeDepth--
       runtime.batchId = previousBatchId
     }
 

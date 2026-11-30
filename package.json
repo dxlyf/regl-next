@@ -50,6 +50,7 @@
     "test:webgpu": "node test/webgpu/run.mjs",
     "test:types": "tsc -p test/types/tsconfig.json",
     "test:regl-examples": "node regl-example/build.mjs && node regl-example/run.mjs",
+    "dev:regl-examples": "vite --config regl-example/vite.config.mjs",
     "serve:regl-examples": "node regl-example/serve.mjs",
     "bench": "npm run build:js && node bench/run.mjs",
     "lint": "tsc -p tsconfig.json --noEmit"

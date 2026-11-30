@@ -994,6 +994,56 @@
     finish(ctx)
   })
 
+  test('draw resets defaults between sibling commands', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var gl = ctx.raw._gl
+    var noDepth = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 0, 0, 1] },
+      depth: { enable: false },
+      blend: { enable: true },
+      count: 3
+    })
+    var defaultDraw = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [0, 1, 0, 1] },
+      count: 3
+    })
+    noDepth()
+    assert(!gl.isEnabled(gl.DEPTH_TEST), 'depth disabled by command')
+    assert(gl.isEnabled(gl.BLEND), 'blend enabled by command')
+    defaultDraw()
+    assert(gl.isEnabled(gl.DEPTH_TEST), 'next draw restores depth')
+    assert(!gl.isEnabled(gl.BLEND), 'next draw restores blend')
+    finish(ctx)
+  })
+
+  test('scope state is inherited but does not leak to siblings', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var gl = ctx.raw._gl
+    var drawDefault = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [0, 1, 0, 1] },
+      count: 3
+    })
+    var withNoDepth = ctx.raw({ depth: { enable: false } })
+    withNoDepth(function () {
+      drawDefault()
+      assert(!gl.isEnabled(gl.DEPTH_TEST), 'child inherits scope depth')
+    })
+    drawDefault()
+    assert(gl.isEnabled(gl.DEPTH_TEST), 'sibling restores depth')
+    finish(ctx)
+  })
+
   test('blending', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')

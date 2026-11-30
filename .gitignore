@@ -6,4 +6,5 @@ dist/
 # original regl example generated artifacts
 regl-example/build/
 regl-example/*.html
+!regl-example/dev.html
 regl-example/runtime/

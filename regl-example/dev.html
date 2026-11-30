@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>regl examples dev</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; background: #05080e; color: #cde7ff; font: 12px Consolas, monospace; }
+      header {
+        height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+        box-sizing: border-box; border-bottom: 1px solid #183047;
+      }
+      select, button {
+        height: 28px; border: 1px solid #2a4d68; background: #0b1722; color: #cde7ff;
+        border-radius: 3px; font: 12px Consolas, monospace; padding: 0 8px;
+        white-space: nowrap;
+      }
+      button.active { background: #67d7ff; color: #06111c; border-color: #67d7ff; }
+      #status { color: #6c93ad; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      iframe { display: block; width: 100%; height: calc(100% - 46px); border: 0; background: #000; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label for="example">example</label>
+      <select id="example"></select>
+      <button data-impl="regl-next">regl-next</button>
+      <button data-impl="regl">regl</button>
+      <button id="reload" title="Reload iframe">reload</button>
+      <span id="status">Vite dev · source changes auto reload</span>
+    </header>
+    <iframe id="frame" title="regl example"></iframe>
+    <script>
+      (function () {
+        var query = new URLSearchParams(location.search)
+        var example = query.get('example') || 'basic'
+        var impl = query.get('impl') === 'regl' ? 'regl' : 'regl-next'
+        var select = document.getElementById('example')
+        var frame = document.getElementById('frame')
+
+        function syncUrl() {
+          var next = new URLSearchParams()
+          next.set('example', example)
+          next.set('impl', impl)
+          history.replaceState(null, '', '?' + next.toString())
+        }
+
+        function load() {
+          syncUrl()
+          frame.src =
+            '/dev-example.html?example=' +
+            encodeURIComponent(example) +
+            '&impl=' +
+            encodeURIComponent(impl)
+          document.querySelectorAll('button[data-impl]').forEach(function (button) {
+            button.classList.toggle(
+              'active',
+              button.getAttribute('data-impl') === impl
+            )
+          })
+        }
+
+        fetch('/dev-examples')
+          .then(function (response) { return response.json() })
+          .then(function (names) {
+            if (names.indexOf(example) === -1) example = names[0] || 'basic'
+            names.forEach(function (name) {
+              var option = document.createElement('option')
+              option.value = name
+              option.textContent = name
+              select.appendChild(option)
+            })
+            select.value = example
+            load()
+          })
+          .catch(function (error) {
+            document.getElementById('status').textContent = String(error)
+          })
+
+        select.addEventListener('change', function () {
+          example = select.value
+          load()
+        })
+        document.querySelectorAll('button[data-impl]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            impl = button.getAttribute('data-impl')
+            load()
+          })
+        })
+        document.getElementById('reload').addEventListener('click', load)
+      })()
+    </script>
+  </body>
+</html>
