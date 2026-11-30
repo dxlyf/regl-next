@@ -1,6 +1,8 @@
 # regl-next
 
 > npm 包名：`@dxyl/regl-next`
+>
+> 版本变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 > 用 TypeScript 重写的 [regl](https://github.com/regl-project/regl)：保持函数式 API 与整体使用风格，
 > 同时支持 **WebGL1** 与 **WebGL2**，并对状态管理、资源恢复、格式表、类型系统等做了现代化重构。
