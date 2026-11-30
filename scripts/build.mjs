@@ -50,7 +50,7 @@ await Promise.all([
   }),
   build({
     ...common,
-    define: { __REGL_DEV__: 'true' },
+    define: { ...common.define, __REGL_DEV__: 'true' },
     format: 'iife',
     globalName: 'REGLNext',
     outfile: 'dist/regl-next.dev.js',
