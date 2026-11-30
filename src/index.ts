@@ -9,6 +9,12 @@
 
 import { createREGL } from './core/regl'
 
+/** 当前包版本。 */
+export const VERSION = '0.1.1'
+
+/** 兼容常见的小写版本字段命名。 */
+export const version = VERSION
+
 export { createREGL }
 export { createWEBGPU, createGPU } from './webgpu'
 export type * from './webgpu'

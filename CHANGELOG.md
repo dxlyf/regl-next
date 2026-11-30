@@ -12,6 +12,7 @@
 - 开发预览支持在 `regl-next` 和原始 `regl` 之间切换，用于并排对比渲染结果。
 - 增加官方 regl 示例的共享 runtime、静态构建页面和 `compare.html`。
 - 增加 scope 状态、stencil、批量绘制、纹理等场景的浏览器回归测试。
+- 从 `src/index.ts` 导出当前版本号：`VERSION` / `version`。
 
 ### Fixed
 

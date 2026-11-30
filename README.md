@@ -82,7 +82,9 @@ npm run test:types
 ## 快速开始
 
 ```ts
-import createREGL from '@dxyl/regl-next'
+import createREGL, { VERSION } from '@dxyl/regl-next'
+
+console.log(VERSION) // 0.1.1
 
 const regl = createREGL({
   // 默认 'auto'：优先 WebGL2，失败回退 WebGL1
