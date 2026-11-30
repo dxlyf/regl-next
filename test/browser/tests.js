@@ -1044,6 +1044,30 @@
     finish(ctx)
   })
 
+  test('scope props uniform function', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    ctx.raw.clear({ color: [0, 0, 0, 1] })
+    var draw = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      count: 3
+    })
+    var scope = ctx.raw({
+      uniforms: {
+        color: function (context, props) {
+          return props.color
+        }
+      }
+    })
+    scope({ color: [1, 0, 0, 1] }, function () {
+      draw()
+    })
+    assertPixel(pixelAt(ctx.raw, 8, 8), 0, [255, 0, 0, 255], 1, 'scope props uniform')
+    finish(ctx)
+  })
+
   test('blending', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')
