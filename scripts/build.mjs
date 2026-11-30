@@ -91,3 +91,17 @@ await Promise.all([
     }
   })
 ])
+
+// Guard against a build path overriding `define` and silently falling back to
+// the development placeholder version.
+for (const file of [
+  'dist/regl-next.js',
+  'dist/regl-next.cjs',
+  'dist/regl-next.iife.js',
+  'dist/regl-next.dev.js',
+  'dist/regl-next.min.js'
+]) {
+  if (!readFileSync(file, 'utf8').includes(pkg.version)) {
+    throw new Error(`missing version ${pkg.version} in ${file}`)
+  }
+}
