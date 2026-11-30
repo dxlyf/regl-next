@@ -1101,6 +1101,51 @@
     finish(ctx)
   })
 
+  test('scope stencil state is inherited by children', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    ctx.raw.clear({ color: [0, 0, 0, 1], depth: 1, stencil: 0 })
+    var drawMask = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [1, 0, 0, 1] },
+      count: 3
+    })
+    var drawFiltered = ctx.raw({
+      vert: FULLSCREEN_VERT,
+      frag: SOLID_FRAG,
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { color: [0, 1, 0, 1] },
+      stencil: {
+        enable: true,
+        mask: 0xff,
+        func: { cmp: 'equal', ref: 1, mask: 0xff }
+      },
+      count: 3
+    })
+    var writeMask = ctx.raw({
+      stencil: {
+        enable: true,
+        mask: 0xff,
+        func: { cmp: 'always', ref: 1, mask: 0xff },
+        opFront: {
+          fail: 'replace',
+          zfail: 'replace',
+          zpass: 'replace'
+        }
+      },
+      colorMask: [false, false, false, false],
+      depth: { enable: false }
+    })
+    writeMask(function () {
+      drawMask()
+    })
+    drawFiltered()
+    assertPixel(pixelAt(ctx.raw, 8, 8), 0, [0, 255, 0, 255], 1, 'scope stencil')
+    finish(ctx)
+  })
+
   test('blending', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')

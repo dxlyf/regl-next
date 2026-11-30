@@ -1073,6 +1073,31 @@ function applyScopeState(runtime: CommandRuntime): void {
   }
 }
 
+/** 记录 scope 上声明的状态，供其子 draw 重新应用。 */
+function captureScopeState(
+  runtime: CommandRuntime,
+  plan: CommandPlan,
+  frame: DrawFrame
+): void {
+  for (const [name, value] of plan.state) {
+    runtime.scope.state.set(name, value.resolve(frame as EvalContext))
+  }
+  for (const entry of plan.nestedState) {
+    const object = entry.value.resolve(frame as EvalContext)
+    if (!object || typeof object !== 'object') continue
+    const obj = object as Record<string, unknown>
+    for (const key of Object.keys(obj)) {
+      if (entry.prefix === 'stencil' && key === 'op') {
+        runtime.scope.state.set('stencil.opFront', obj[key])
+        runtime.scope.state.set('stencil.opBack', obj[key])
+      } else {
+        const name = `${entry.prefix}.${key}` as StateName
+        if (isStateName(name)) runtime.scope.state.set(name, obj[key])
+      }
+    }
+  }
+}
+
 /** 应用 context 覆盖，返回恢复函数。 */
 function applyContext(
   runtime: CommandRuntime,
@@ -2497,9 +2522,7 @@ const [fbWidth, fbHeight] = framebufferSize(runtime, runtime.currentFramebuffer)
       runtime.context.viewportHeight = fbHeight
     }
     applyStatePlans(runtime, plan, frame)
-    for (const [name, value] of plan.state) {
-      runtime.scope.state.set(name, value.resolve(frame as EvalContext))
-    }
+    captureScopeState(runtime, plan, frame)
 
     // 淇濆瓨褰撳墠 scope锛岃 body 鍐呯殑瀛愬懡浠ょ户鎵裤€?
 for (const [name, value] of plan.uniforms) {
