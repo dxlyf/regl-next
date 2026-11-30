@@ -295,17 +295,25 @@ export class GLStateCache {
    * 示例通常只声明自己关心的状态；如果不按帧复位，上一帧某个 draw 的
    * cull / blend / frontFace 会泄漏到下一帧，造成视觉差异。
    */
-  resetFrameState(): void {
+  resetFrameState(keepCull = false): void {
     this.setFlag(GL.BLEND, false)
-    this.setFlag(GL.CULL_FACE, false)
+    if (!keepCull) {
+      this.setFlag(GL.CULL_FACE, false)
+    }
+    // 即使保留 cull.enable，也要复位 face/winding；命令只覆盖它显式声明的
+    // face，不能把上一个 draw 的 front-face 设置泄漏到下一个 draw。
+    this.cullFace(GL.BACK)
+    this.frontFace(GL.CCW)
     this.setFlag(GL.DEPTH_TEST, true)
     this.setFlag(GL.SCISSOR_TEST, false)
     this.setFlag(GL.STENCIL_TEST, false)
+    this.stencilOpFront(GL.KEEP, GL.KEEP, GL.KEEP)
+    this.stencilOpBack(GL.KEEP, GL.KEEP, GL.KEEP)
+    this.stencilFunc(GL.ALWAYS, 0, 0xffffffff)
+    this.stencilMask(0xffffffff)
     this.setFlag(GL.POLYGON_OFFSET_FILL, false)
     this.setFlag(GL.SAMPLE_ALPHA_TO_COVERAGE, false)
     this.setFlag(GL.SAMPLE_COVERAGE, false)
-    this.cullFace(GL.BACK)
-    this.frontFace(GL.CCW)
     this.depthFunc(GL.LESS)
     this.depthMask(true)
     this.depthRange(0, 1)

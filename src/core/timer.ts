@@ -25,6 +25,14 @@ interface PendingStats {
 export interface Timer {
   beginQuery(stats: TimerStats): void
   endQuery(): void
+  /** Number of queries submitted but not yet recycled. */
+  getNumPendingQueries(): number
+  /** Accumulate the queries between two pending-query indices into stats. */
+  pushScopeStats(
+    start: number,
+    end: number,
+    stats: TimerStats
+  ): void
   update(): void
   clear(): void
   restore(): void
@@ -167,6 +175,10 @@ export function createTimer(
       pushScopeStats(pendingQueries.length - 1, pendingQueries.length, stats)
     },
     endQuery,
+    getNumPendingQueries(): number {
+      return pendingQueries.length
+    },
+    pushScopeStats,
     update,
     clear(): void {
       queryPool.push(...pendingQueries)

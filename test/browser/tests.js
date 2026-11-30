@@ -1146,6 +1146,60 @@
     finish(ctx)
   })
 
+  test('two sibling stencil filters', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    ctx.raw.clear({ color: [0, 0, 0, 1], depth: 1, stencil: 0 })
+    function drawCommand(color) {
+      return ctx.raw({
+        vert: FULLSCREEN_VERT,
+        frag: SOLID_FRAG,
+        attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+        uniforms: { color: color },
+        count: 3
+      })
+    }
+    var mask = ctx.raw({
+      stencil: {
+        enable: true,
+        mask: 0xff,
+        func: { cmp: 'always', ref: 1, mask: 0xff },
+        opFront: {
+          fail: 'replace',
+          zfail: 'replace',
+          zpass: 'replace'
+        }
+      },
+      colorMask: [false, false, false, false],
+      depth: { enable: false }
+    })
+    var filter0 = ctx.raw({
+      stencil: {
+        enable: true,
+        mask: 0xff,
+        func: { cmp: 'equal', ref: 0, mask: 0xff }
+      }
+    })
+    var filter1 = ctx.raw({
+      stencil: {
+        enable: true,
+        mask: 0xff,
+        func: { cmp: 'equal', ref: 1, mask: 0xff }
+      }
+    })
+    mask(function () {
+      drawCommand([1, 0, 0, 1])()
+    })
+    filter0(function () {
+      drawCommand([1, 0, 0, 1])()
+    })
+    filter1(function () {
+      drawCommand([0, 1, 0, 1])()
+    })
+    assertPixel(pixelAt(ctx.raw, 8, 8), 0, [0, 255, 0, 255], 1, 'second stencil filter')
+    finish(ctx)
+  })
+
   test('blending', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')

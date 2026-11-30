@@ -1361,7 +1361,9 @@ regl-next | regl | compare
 - 把 `require('../regl')` 映射到运行时 shim；
 - 两个实现默认都走 WebGL1，保证对比条件一致；
 - 默认开启 depth test，与 regl 默认状态一致（camera 示例不再出现三角形穿透）；
-- 每帧及每个顶层 draw 开始时复位 blend / cull / frontFace / depth 等状态，避免上一个 draw 的状态泄漏到下一个（deferred_shading、envmap 等示例因此与原版一致）；
+- 每帧及每个顶层 draw 开始时复位 blend / cull / frontFace / depth 等状态，避免上一个 draw 的状态泄漏到下一个（deferred_shading、envmap 等示例因此与原版一致）；scope / 当前命令已经显式设置 cull 时跳过重复 enable/disable；
+- 批量绘制复用 program、VAO、attribute 和静态 uniform，仅对每个实例更新依赖 props 的 uniform / state，减少 bindBuffer、uniformMatrix 和 enable/disable 调用；
+- GPU profile 的 scope 计时复用子查询区间，避免嵌套 timer query；
 - 使用 esbuild 打包示例代码和示例依赖，renderer 作为 external runtime；
 - 为 Chromium 无法解码的 Ogg/Theora 示例视频提供 WebM 测试替身；
 - 通过本地 HTTP 服务加载 assets，避免 `file://` 的 CORS 限制；
@@ -1397,7 +1399,7 @@ npm run bench
 
 ## 测试
 
-`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 123 个真实 WebGL1/WebGL2 场景，包括：
+`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 124 个真实 WebGL1/WebGL2 场景，包括：
 
 - 三角形、uniform 类型、矩阵、动态变量、batch、scope
 - elements / offset / subdata / 动态索引 / 32 位索引

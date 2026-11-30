@@ -1,15 +1,15 @@
 /**
- * 缁樺埗鍛戒护缂栬瘧鍣ㄤ笌鎵ц鍣ㄣ€?
+ * 绘制命令编译器与执行器。
  *
- * 璁捐鐩爣锛?
- * 1. 淇濇寔 regl 鐨勮皟鐢ㄩ鏍硷細`regl({...})` 杩斿洖鏃㈠彲璋冪敤銆佸張鍙綔涓?scope / batch 浣跨敤鐨勫懡浠ゃ€?
- * 2. 鏀惧純 `new Function` 浠ｇ爜鐢熸垚锛屾敼涓恒€岀紪璇戞眰鍊煎櫒 + 鏄惧紡缁樺埗璁″垝銆嶏紝鍏奸【 CSP銆佸彲璇绘€у拰 WebGL2 鎵╁睍鎬с€?
- * 3. 鍏抽敭璺緞锛堢姸鎬佽В鏋愩€佸睘鎬х粦瀹氥€乽niform 涓婁紶锛夊敖閲忓仛鍒伴浂鍒嗛厤銆佸彲缂撳瓨銆?
+ * 设计目标：
+ * 1. 保持 regl 的调用风格：`regl({...})` 返回既可调用、又可作为 scope / batch 使用的命令。
+ * 2. 放弃 `new Function` 代码生成，改为「编译层求值器 + 显式绘制计划」，兼顾 CSP、可读性和 WebGL2 扩展性。
+ * 3. 关键路径（状态解析、属性绑定、uniform 上传）尽量做到零分配、可缓存。
  *
- * 鍛戒护鐨勪笁绉嶆墽琛屾ā寮忥細
- * - draw锛氫紶鍏?props锛屾墽琛屼竴娆＄粯鍒讹紱
- * - batch锛氫紶鍏ユ暟缁勬垨鏁板瓧锛屾寜 props 鎵归噺缁樺埗锛?
- * - scope锛氫紶鍏ュ洖璋冿紝鎶婂綋鍓嶇姸鎬併€乽niform / attribute 璁剧疆缁欏瓙鍛戒护銆?
+ * 命令的三种执行模式：
+ * - draw：传入 props，执行一次绘制；
+ * - batch：传入数组或数字，按 props 批量绘制；
+ * - scope：传入回调，把当前状态、uniform / attribute 设置给子命令。
  */
 
 import {
@@ -96,6 +96,12 @@ export interface CommandStats {
 export interface TimerLike {
   beginQuery(stats: CommandStats): void
   endQuery(): void
+  getNumPendingQueries(): number
+  pushScopeStats(
+    start: number,
+    end: number,
+    stats: CommandStats
+  ): void
 }
 
 export interface CommandRuntime {
@@ -1059,15 +1065,31 @@ function resetCommandState(runtime: CommandRuntime): void {
 }
 
 /** 每个 draw 都从默认状态开始；scope 的 uniforms/context 仍会继承。 */
-function resetDrawState(runtime: CommandRuntime): void {
-  runtime.state.resetFrameState()
+function resetDrawState(runtime: CommandRuntime, keepCull = false): void {
+  runtime.state.resetFrameState(keepCull)
+}
+
+function collectScopeState(
+  runtime: CommandRuntime
+): Map<StateName, unknown> {
+  return (runtime.scope.state as ScopeMap<StateName, unknown>).collect()
+}
+
+/** 当前 scope / 命令是否会自己设置 cull，避免无意义的 disable+enable。 */
+function shouldKeepCull(
+  state: Map<StateName, unknown>,
+  plan: CommandPlan
+): boolean {
+  if (state.has('cull.enable')) return true
+  if (plan.state.has('cull.enable')) return true
+  return false
 }
 
 /** 重新应用当前 scope 链上显式声明的状态。 */
-function applyScopeState(runtime: CommandRuntime): void {
-  const state = (
-    runtime.scope.state as ScopeMap<StateName, unknown>
-  ).collect()
+function applyScopeState(
+  runtime: CommandRuntime,
+  state: Map<StateName, unknown> = collectScopeState(runtime)
+): void {
   for (const [name, value] of state) {
     applyStateValue(runtime.state, name, value)
   }
@@ -1217,8 +1239,9 @@ function executeDraw(
   const start = profiling ? now() : 0
   if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
 
-  resetDrawState(runtime)
-  applyScopeState(runtime)
+  const scopeState = collectScopeState(runtime)
+  resetDrawState(runtime, shouldKeepCull(scopeState, plan))
+  applyScopeState(runtime, scopeState)
   const restoreContext = applyContext(runtime, plan, frame)
   const previousFramebuffer = runtime.currentFramebuffer
   const streams: { buffer: Buffer; stream: boolean }[] = []
@@ -1809,11 +1832,14 @@ function uploadUniforms(
   runtime: CommandRuntime,
   programPlan: ProgramPlan,
   frame: DrawFrame,
-  boundTextures: TextureInternal[]
+  boundTextures: TextureInternal[],
+  mode: 'all' | 'static' | 'dynamic' = 'all'
 ): void {
   const gl = runtime.gl
 
   for (const uniform of programPlan.uniforms) {
+    if (mode === 'static' && uniform.value?.propDep) continue
+    if (mode === 'dynamic' && !uniform.value?.propDep) continue
     let value: unknown
     if (uniform.value) {
       value = uniform.value.resolve(frame as EvalContext)
@@ -2279,8 +2305,9 @@ function executeBatch(
   const start = profiling ? now() : 0
   if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
 
-  resetDrawState(runtime)
-  applyScopeState(runtime)
+  const batchScopeState = collectScopeState(runtime)
+  resetDrawState(runtime, shouldKeepCull(batchScopeState, plan))
+  applyScopeState(runtime, batchScopeState)
   const previousFramebuffer = runtime.currentFramebuffer
   const restoredScope = runtime.scope.snapshot()
   const restoreContext = contextInvariant(plan)
@@ -2335,7 +2362,40 @@ for (const [name, value] of plan.state) {
   const streamElements: ElementBuffer[] = []
   const boundTextures: TextureInternal[] = []
 
+  const contextStatic = contextInvariant(plan)
+  const fastStatic =
+    contextStatic &&
+    !(plan.vert?.dynamic || plan.frag?.dynamic) &&
+    !plan.vao?.dynamic &&
+    !plan.elements?.dynamic &&
+    Array.from(plan.attributes.values()).every(
+      (entry) => !entry.value.dynamic
+    ) &&
+    Array.from(plan.uniformBlocks.values()).every(
+      (value) => !value.dynamic
+    )
+  let fastVAO: VertexArray | null = null
+  let fastProgram: ProgramPlan | null = null
+
   try {
+    if (fastStatic) {
+      const setupFrame: DrawFrame = {
+        thisArg,
+        props: propsList[0],
+        context: runtime.context,
+        batchId: runtime.batchId
+      }
+      fastVAO = resolveVAO(plan, setupFrame, restoredScope)
+      if (fastVAO) fastVAO.bind(runtime.state)
+      fastProgram = ensureProgramPlan(runtime, plan, setupFrame)
+      runtime.state.useProgram(fastProgram.program.program)
+      bindUniformBlocks(runtime, plan, fastProgram, setupFrame)
+      if (!fastVAO) {
+        bindAttributes(runtime, plan, fastProgram, setupFrame, streams)
+      }
+      uploadUniforms(runtime, fastProgram, setupFrame, boundTextures, 'static')
+    }
+
     for (let i = 0; i < count; ++i) {
       const props = propsList[i]
       const frame: DrawFrame = {
@@ -2344,7 +2404,7 @@ for (const [name, value] of plan.state) {
         context: runtime.context,
         batchId: runtime.batchId + i
       }
-      const restoreItemContext = !contextInvariant(plan)
+      const restoreItemContext = !contextStatic
         ? applyContext(runtime, plan, frame)
         : null
       try {
@@ -2412,14 +2472,21 @@ for (const [name, value] of plan.state) {
         }
 
         // VAO / program
-const vao = resolveVAO(plan, frame, restoredScope)
-        if (vao) vao.bind(runtime.state)
-        const programPlan = ensureProgramPlan(runtime, plan, frame)
-        runtime.state.useProgram(programPlan.program.program)
-        bindUniformBlocks(runtime, plan, programPlan, frame)
-
-        if (!vao) bindAttributes(runtime, plan, programPlan, frame, streams)
-        uploadUniforms(runtime, programPlan, frame, boundTextures)
+let vao: VertexArray | null
+        let programPlan: ProgramPlan
+        if (fastStatic) {
+          vao = fastVAO
+          programPlan = fastProgram!
+          uploadUniforms(runtime, programPlan, frame, boundTextures, 'dynamic')
+        } else {
+          vao = resolveVAO(plan, frame, restoredScope)
+          if (vao) vao.bind(runtime.state)
+          programPlan = ensureProgramPlan(runtime, plan, frame)
+          runtime.state.useProgram(programPlan.program.program)
+          bindUniformBlocks(runtime, plan, programPlan, frame)
+          if (!vao) bindAttributes(runtime, plan, programPlan, frame, streams)
+          uploadUniforms(runtime, programPlan, frame, boundTextures)
+        }
         performDraw(runtime, plan, frame, vao, streamElements)
 
         if (profileByProp && plan.profile!.resolve(frame as EvalContext)) {
@@ -2488,7 +2555,8 @@ function executeScope(
   }
   const profiling = wantsProfile(runtime, plan, frame)
   const start = profiling ? now() : 0
-  if (profiling && runtime.timer) runtime.timer.beginQuery(stats)
+  const profileStart =
+    profiling && runtime.timer ? runtime.timer.getNumPendingQueries() : 0
   resetCommandState(runtime)
   const restoreContext = applyContext(runtime, plan, frame)
   const previousFramebuffer = runtime.currentFramebuffer
@@ -2586,7 +2654,13 @@ const previousBatchId = runtime.batchId
   } finally {
     if (profiling) {
       stats.cpuTime += now() - start
-      if (runtime.timer) runtime.timer.endQuery()
+      if (runtime.timer) {
+        runtime.timer.pushScopeStats(
+          profileStart,
+          runtime.timer.getNumPendingQueries(),
+          stats
+        )
+      }
     }
     for (const entry of streams) {
       if (entry.stream) runtime.buffers.destroyStream(entry.buffer)
