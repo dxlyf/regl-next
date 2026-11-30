@@ -70,6 +70,9 @@ export async function bundleExample(name, options = {}) {
 
 /** Bundle the current regl-next source as an IIFE for the dev runtime. */
 export async function bundleReglNext() {
+  const pkg = JSON.parse(
+    await readFile(path.join(repoRoot, 'package.json'), 'utf8')
+  )
   const result = await build({
     entryPoints: [path.join(repoRoot, 'src', 'index.ts')],
     bundle: true,
@@ -80,7 +83,8 @@ export async function bundleReglNext() {
     write: false,
     logLevel: 'silent',
     define: {
-      __REGL_DEV__: 'true'
+      __REGL_DEV__: 'true',
+      __REGL_VERSION__: JSON.stringify(pkg.version)
     },
     footer: {
       js: 'window.createREGL = REGLNext.createREGL; window.createWEBGPU = REGLNext.createWEBGPU; window.createGPU = REGLNext.createGPU; window.reglNext = REGLNext;'

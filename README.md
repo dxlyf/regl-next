@@ -84,7 +84,7 @@ npm run test:types
 ```ts
 import createREGL, { VERSION } from '@dxyl/regl-next'
 
-console.log(VERSION) // 0.1.1
+console.log(VERSION) // 0.1.2
 
 const regl = createREGL({
   // 默认 'auto'：优先 WebGL2，失败回退 WebGL1

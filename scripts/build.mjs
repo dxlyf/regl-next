@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 閺嬪嫬缂撻懘姘拱閿涙氨鏁?esbuild 閻㈢喐鍨?ESM / CJS / IIFE 娑撳顫掓禍褏澧块妴? *
  * - dist/regl-next.js    ESM
  * - dist/regl-next.cjs   CommonJS
@@ -7,6 +7,11 @@
 
 import { build } from 'esbuild'
 import { mkdir } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+
+const pkg = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+)
 
 await mkdir('dist', { recursive: true })
 
@@ -17,8 +22,9 @@ const common = {
   target: ['es2020'],
   logLevel: 'info',
   define: {
-    // 閻㈢喍楠囬弸鍕紦閸忔娊妫撮弰鍌濆惞閺傤叀鈻堥敍娑滅殶鐠囨洘鐎鍝勫讲娴犮儴顔曟稉?true
-    __REGL_DEV__: 'false'
+    // 生产构建关闭开发期检查
+    __REGL_DEV__: 'false',
+    __REGL_VERSION__: JSON.stringify(pkg.version)
   }
 }
 

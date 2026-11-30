@@ -9,8 +9,11 @@
 
 import { createREGL } from './core/regl'
 
-/** 当前包版本。 */
-export const VERSION = '0.1.1'
+declare const __REGL_VERSION__: string | undefined
+
+/** 当前包版本；构建时由 package.json 注入。 */
+export const VERSION: string =
+  typeof __REGL_VERSION__ === 'undefined' ? '0.0.0-dev' : __REGL_VERSION__
 
 /** 兼容常见的小写版本字段命名。 */
 export const version = VERSION

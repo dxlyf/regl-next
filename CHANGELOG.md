@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Changed
+
+- `VERSION` / `version` 不再硬编码，构建时通过 esbuild / Vite `define` 从 `package.json` 注入 `__REGL_VERSION__`。
+
 ## [0.1.1] - 2026-11-30
 
 ### Added

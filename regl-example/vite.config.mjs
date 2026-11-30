@@ -27,6 +27,10 @@ const REGL_RUNTIME = path.join(
 let nextRuntime = null
 let reglRuntime = null
 
+const pkg = JSON.parse(
+  await readFile(path.join(repoRoot, 'package.json'), 'utf8')
+)
+
 function send(res, status, type, body) {
   res.statusCode = status
   res.setHeader('Content-Type', type)
@@ -90,6 +94,9 @@ function devExampleHtml(name, impl) {
 
 export default defineConfig({
   root: exampleDir,
+  define: {
+    __REGL_VERSION__: JSON.stringify(pkg.version)
+  },
   server: {
     host: '127.0.0.1',
     port: 8080,
