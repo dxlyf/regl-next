@@ -7,14 +7,6 @@
 
 const regl = require('../regl')()
 
-// Chromium no longer decodes the original Theora Ogg asset; prefer the
-// WebM compatibility copy when Ogg/Theora is unavailable.
-const videoSrc = document.createElement('video').canPlayType(
-  'video/ogg; codecs="theora"'
-)
-  ? 'assets/doggie-chromakey.ogv'
-  : 'assets/doggie-chromakey.webm'
-
 const drawDoggie = regl({
   frag: `
   precision mediump float;
@@ -73,7 +65,7 @@ require('resl')({
   manifest: {
     video: {
       type: 'video',
-      src: videoSrc,
+      src: 'assets/doggie-chromakey.ogv',
       stream: true
     }
   },
