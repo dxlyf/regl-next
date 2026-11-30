@@ -2004,24 +2004,37 @@ export class TextureStore {
       // 二维嵌套数组（可能带通道）
       const shape = arrayShape(raw as ArrayLike<unknown>)
       const h = shape[0]
-      const w = shape[1]
-      const c = shape.length > 2 ? shape[2] : 1
-      if (!wasChannelsExplicit(options)) {
-        channels = c
+      const rowValues = shape[1]
+      // 2D 嵌套数组默认按 RGBA 行打包；3D 数组才显式带通道维度。
+      const explicitChannels = wasChannelsExplicit(options)
+      const c =
+        shape.length > 2
+          ? shape[2]
+          : explicitChannels
+            ? channels
+            : 4
+      check(c > 0, 'invalid texture channel count')
+      const w =
+        shape.length > 2
+          ? rowValues
+          : (check(rowValues % c === 0, 'invalid texture channel count'),
+            rowValues / c)
+      channels = c
+      if (!explicitChannels) {
         applyChannelFormat(flags, channels, this.tables)
-      } else {
-        channels = channels || c
       }
+      const flatShape: number[] =
+        shape.length > 2 ? [h, w, channels] : [h, rowValues]
       if (isHalfFloat(flags.type)) {
         const floatData = flattenArray(
           raw as ArrayLike<unknown>,
-          [h, w, channels],
+          flatShape,
           GL.FLOAT
         ) as Float32Array
         const halfData = convertToHalfFloat(floatData)
         return this.makeLevel(w, h, channels, flags, pixelStorage, halfData)
       }
-      const flat = flattenArray(raw as ArrayLike<unknown>, [h, w, channels], flags.type)
+      const flat = flattenArray(raw as ArrayLike<unknown>, flatShape, flags.type)
       return this.makeLevel(w, h, channels, flags, pixelStorage, flat)
     }
 

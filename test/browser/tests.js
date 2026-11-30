@@ -417,6 +417,39 @@
     finish(ctx)
   })
 
+  test('texture 2d packed rgba rows', function () {
+    var ctx = makeRegl('webgl')
+    assert(ctx, 'webgl not supported')
+    var texture = ctx.regl.texture([
+      [255, 0, 0, 255],
+      [0, 255, 0, 255]
+    ])
+    assert(texture.width === 1 && texture.height === 2, 'texture size')
+    assert(texture.format === 'rgba', 'texture format: ' + texture.format)
+    var draw = ctx.regl({
+      vert: [
+        'precision mediump float;',
+        'attribute vec2 position;',
+        'varying vec2 uv;',
+        'void main () { uv = 0.5 * (1.0 + position); gl_Position = vec4(position, 0.0, 1.0); }'
+      ].join('\n'),
+      frag: [
+        'precision mediump float;',
+        'uniform sampler2D tex;',
+        'varying vec2 uv;',
+        'void main () { gl_FragColor = texture2D(tex, uv); }'
+      ].join('\n'),
+      attributes: { position: [[-1, -1], [3, -1], [-1, 3]] },
+      uniforms: { tex: texture },
+      count: 3
+    })
+    draw()
+    var pixels = ctx.regl.read()
+    assertPixel(pixels, 0, [255, 0, 0, 255], 2, 'packed rgba bottom')
+    assertPixel(pixels, 15 * 16, [0, 255, 0, 255], 2, 'packed rgba top')
+    finish(ctx)
+  })
+
   test('texture subimage + resize', function () {
     var ctx = makeRegl('webgl')
     assert(ctx, 'webgl not supported')

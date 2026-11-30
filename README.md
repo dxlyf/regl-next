@@ -1397,7 +1397,7 @@ npm run bench
 
 ## 测试
 
-`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 121 个真实 WebGL1/WebGL2 场景，包括：
+`test/browser/tests.js` + `test/browser/ubo-tests.js` + `test/browser/sampler-tests.js` + `test/browser/texture-3d-tests.js` + `test/browser/msaa-tests.js` + `test/browser/integer-attribute-tests.js` + `test/browser/mrt-read-tests.js` + `test/browser/pbo-tests.js` 覆盖 122 个真实 WebGL1/WebGL2 场景，包括：
 
 - 三角形、uniform 类型、矩阵、动态变量、batch、scope
 - elements / offset / subdata / 动态索引 / 32 位索引
